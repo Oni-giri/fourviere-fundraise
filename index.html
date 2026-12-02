@@ -41,7 +41,7 @@
 
     <section class="donate wrap" aria-label="Choisir et faire un don">
       <div class="viewer-col">
-        <div class="tabs" role="tablist" aria-label="Tours" id="tabs"></div>
+        <div class="tabs" role="group" aria-label="Choisir une tour" id="tabs"></div>
         <div class="viewer">
           <canvas id="scene" role="img" aria-label="Vue 3D de la basilique, la sélection choisie y est mise en lumière"></canvas>
           <div class="viewer-info" aria-live="polite"><div class="viewer-title" id="towerTitle"></div><div id="towerSub"></div></div>
@@ -54,7 +54,7 @@
           <div class="legend">
             <span><i class="sw free"></i>Disponible</span><span><i class="sw taken"></i>Adoptée</span><span><i class="sw mine"></i>Votre choix</span>
           </div>
-          <div class="hint">Glisser pour tourner · pincer ou molette pour zoomer</div>
+          <div class="hint">Glisser pour tourner · Ctrl + molette pour zoomer</div>
           <div class="loading" id="loading">Chargement de la vue 3D…</div>
         </div>
       </div>
@@ -63,7 +63,7 @@
         <div class="card offers-card" id="offersCard">
           <h2>Choisissez votre geste</h2>
           <p class="muted" id="offersSub"></p>
-          <div class="offers" role="radiogroup" aria-label="Type de don" id="offers"></div>
+          <div class="offers" role="group" aria-label="Type de don" id="offers"></div>
           <p class="muted small">Vous préférez donner le montant de votre choix ? <a href="#">Don libre</a></p>
         </div>
         <div class="slot" id="slot"></div>

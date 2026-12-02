@@ -29,6 +29,8 @@ export class Basilica {
   }
   dispose() {
     cancelAnimationFrame(this.raf);
+    if (this.io) this.io.disconnect();
+    if (this.onVis) document.removeEventListener('visibilitychange', this.onVis);
     if (this.ro) this.ro.disconnect();
     if (this.off) this.off();
     if (this.r) this.r.dispose();
@@ -309,11 +311,14 @@ export class Basilica {
     this.focus(true);
     this.paint();
     // resize
-    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.focus(); };
+    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.focus(); };
     this.ro = new ResizeObserver(fit); this.ro.observe(cv); fit();
     // pointer controls
+    // touch: horizontal drag rotates, vertical swipes scroll the page (canvas uses touch-action: pan-y), two fingers zoom
+    // mouse: left-button drag rotates and tilts; the wheel zooms only with Ctrl/⌘ held or once the view has been clicked
     const pts = new Map(); let downAt = null, moved = 0, pinch = 0;
-    const onDown = (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; cv.style.cursor = 'grabbing'; };
+    this.engaged = false;
+    const onDown = (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; this.engaged = true; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; cv.style.cursor = 'grabbing'; };
     const onMove = (e) => {
       if (!pts.has(e.pointerId)) return;
       const [px, py] = pts.get(e.pointerId); const dx = e.clientX - px, dy = e.clientY - py;
@@ -321,7 +326,7 @@ export class Basilica {
       if (pts.size === 1) {
         moved += Math.abs(dx) + Math.abs(dy);
         this.gAz -= dx * 0.008; this.az = this.gAz;
-        this.gEl = Math.min(1.25, Math.max(-0.02, this.gEl + dy * 0.006)); this.el = this.gEl;
+        if (e.pointerType !== 'touch') { this.gEl = Math.min(1.25, Math.max(-0.02, this.gEl + dy * 0.006)); this.el = this.gEl; }
       } else if (pts.size === 2) {
         const a = [...pts.values()]; const dd = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]);
         if (pinch) this.zoom(pinch / dd, true);
@@ -332,14 +337,16 @@ export class Basilica {
       pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = 'grab';
       downAt = null;
     };
-    const onWheel = (e) => { e.preventDefault(); this.zoom(1 + e.deltaY * 0.001, true); };
+    const onWheel = (e) => { if (!(e.ctrlKey || e.metaKey || this.engaged)) return; e.preventDefault(); this.zoom(1 + e.deltaY * 0.001, true); };
+    const onLeave = () => { if (!pts.size) this.engaged = false; };
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp);
-    cv.addEventListener('wheel', onWheel, { passive: false });
-    this.off = () => { cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onUp); cv.removeEventListener('wheel', onWheel); };
+    cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('pointerleave', onLeave);
+    this.off = () => { cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onUp); cv.removeEventListener('wheel', onWheel); cv.removeEventListener('pointerleave', onLeave); };
     const pA = new T.Color(0xD4A72C), pB = new T.Color(0xFFE08A), pC = new T.Color();
     const tick = () => {
-      this.sync();
+      this.raf = 0;
+      if (!this.visible) return;
       const w = 0.5 + 0.5 * Math.sin(performance.now() / 260);
       pC.copy(pA).lerp(pB, w);
       if (this.selIdx && this.selIdx.length) { this.selIdx.forEach((i) => this.inst.setColorAt(i, pC)); this.inst.instanceColor.needsUpdate = true; }
@@ -364,6 +371,12 @@ export class Basilica {
     };
     this.ready = true;
     this.last = { tower: this.props.tower, overview: this.state.overview, focusKey: 0 };
+    this.sync();
+    // only animate while the view is on screen and the tab is visible (saves battery on phones)
+    this.onScreen = true; this.visible = true;
+    const wake = () => { this.visible = this.onScreen && !document.hidden; if (this.visible && !this.raf) this.raf = requestAnimationFrame(tick); };
+    this.io = new IntersectionObserver((en) => { this.onScreen = en[0].isIntersecting; wake(); }); this.io.observe(cv);
+    this.onVis = wake; document.addEventListener('visibilitychange', wake);
     tick();
     this.setState({ loading: false });
   }

@@ -21,6 +21,12 @@ functions/_middleware.js password gate for every request
 public/                  static files copied as is (favicon)
 ```
 
+## Notes
+
+- 3D controls: drag to rotate. On touch screens, horizontal drags rotate, vertical swipes scroll the page and two fingers zoom. With a mouse, the wheel zooms only with Ctrl/⌘ held or after clicking the view, so it doesn't capture page scrolling.
+- If WebGL is unavailable, the page shows a short message instead of the 3D view and everything else keeps working.
+- The 3D render loop pauses while the view is off screen or the tab is hidden.
+
 ## Run locally
 
 ```bash
@@ -31,7 +37,7 @@ npm run dev            # http://localhost:5173, no password gate
 To try the password gate locally, copy `.dev.vars.example` to `.dev.vars`, then:
 
 ```bash
-npm run pages:dev      # builds, then serves dist/ + functions/ on http://localhost:8788
+npm run pages:dev      # builds, then serves dist/ + functions/ on http://localhost:8788 (uses npx wrangler@3)
 ```
 
 ## Deploy on Cloudflare Pages
@@ -42,14 +48,17 @@ npm run pages:dev      # builds, then serves dist/ + functions/ on http://localh
    - `SITE_PASSWORD`: the shared password for reviewers
    - `AUTH_SECRET`: a long random string, for example from `openssl rand -base64 48`
 4. Redeploy. The `functions/` folder is picked up automatically.
+5. **Important:** if the project is on the Workers free plan, check how Functions behave when the daily request quota runs out.
+   Pages has historically defaulted to *fail open* (static files served without the Function, which would bypass the gate).
+   Every 401 counts against the quota, so if your account offers a *fail closed* setting, turn it on. Otherwise put Cloudflare Access in front.
 
 ### How the password gate works
 
 `functions/_middleware.js` runs before every request, pages and assets alike:
 
-- A request with a valid cookie goes through to the site. The cookie is an expiry date signed with HMAC-SHA256 using `AUTH_SECRET`, valid for 30 days, `HttpOnly; Secure; SameSite=Lax`.
+- A request with a valid cookie goes through to the site. The cookie (`__Host-fv_auth`) is an expiry date signed with HMAC-SHA256 using `AUTH_SECRET`, valid for 30 days, `HttpOnly; Secure; SameSite=Lax`. Gated pages are served with `Cache-Control: private, no-store`.
 - Any other request gets a small login page with a 401 status.
-- `POST /__login` checks the password and sets the cookie. Redirects only go to paths on this site.
+- `POST /__login` checks the password and sets the cookie. The redirect target is resolved with the URL parser and must stay on this site. A malformed request just shows the form again.
 - `/logout` clears the cookie. Changing `AUTH_SECRET` logs everyone out.
 - If either variable is missing, the site refuses every request, so it never ends up public by accident.
 - Every response carries `X-Robots-Tag: noindex, nofollow`.
@@ -64,6 +73,7 @@ Next, after the project manager's review:
 - real campaign figures, prices and gift tiers from the Fondation; tax wording checked by their advisor
 
 Later:
+- self-host the web fonts (no call to Google before login, better for GDPR)
 - a shareable page for each adopted stone (`/pierre/justice-c21`) and a donor map on the 3D model
 - "offer a stone" as a gift with a printable certificate
 - scenery: a faint view of Lyon and the Saône below the hill

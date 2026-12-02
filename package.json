@@ -3,18 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Adoptez une pierre — demo donation page with a 3D view of Notre-Dame de Fourvière",
+  "description": "Adoptez une pierre \u2014 demo donation page with a 3D view of Notre-Dame de Fourvi\u00e8re",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "pages:dev": "npm run build && wrangler pages dev dist"
+    "pages:dev": "npm run build && npx wrangler@3 pages dev dist"
   },
   "dependencies": {
     "three": "0.158.0"
   },
   "devDependencies": {
-    "vite": "^5.4.0",
-    "wrangler": "^3.114.17"
+    "vite": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

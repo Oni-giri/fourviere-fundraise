@@ -12,7 +12,7 @@
  *   AUTH_SECRET    a long random string used to sign the cookie (rotate it to log everyone out)
  * If either is missing the gate fails closed.
  */
-const COOKIE = 'fv_auth';
+const COOKIE = '__Host-fv_auth'; // __Host- prefix: Secure, Path=/, no Domain, cannot be set by subdomains
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 const enc = new TextEncoder();
 
@@ -37,7 +37,9 @@ async function makeToken(secret) {
 
 async function validToken(token, secret) {
   if (!token) return false;
-  const [exp, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [exp, sig] = parts;
   if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return false;
   return safeEqual(sig, await hmac(secret, `v1.${exp}`));
 }
@@ -51,8 +53,18 @@ function readCookie(request, name) {
   return null;
 }
 
-// only same-site relative paths are allowed as a redirect target
-const safeNext = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\') ? n : '/');
+// only paths on this site are allowed as a redirect target: resolve with the URL parser browsers use
+// (it drops tabs/newlines, so "/\t/evil.com" becomes //evil.com) and keep the result only if it stays same-origin
+function safeNext(n, origin) {
+  if (typeof n !== 'string' || !n.startsWith('/') || /[\u0000-\u001f\u007f]/.test(n)) return '/';
+  try {
+    const u = new URL(n, origin);
+    return u.origin === origin ? u.pathname + u.search + u.hash : '/';
+  } catch {
+    return '/';
+  }
+}
+const NOINDEX = 'noindex, nofollow';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -81,25 +93,30 @@ ${error ? '<div class="err" role="alert">Mot de passe incorrect.</div>' : ''}
 <button type="submit">Entrer</button></form></main></body></html>`;
   return new Response(html, {
     status: 401,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': NOINDEX },
   });
 }
 
 export async function onRequest({ request, env, next }) {
   if (!env.SITE_PASSWORD || !env.AUTH_SECRET) {
-    return new Response('Password gate is not configured (set SITE_PASSWORD and AUTH_SECRET).', { status: 500, headers: { 'Cache-Control': 'no-store' } });
+    return new Response('Password gate is not configured (set SITE_PASSWORD and AUTH_SECRET).', { status: 500, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': NOINDEX } });
   }
   const url = new URL(request.url);
 
   if (url.pathname === '/logout') {
-    return new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store' } });
+    return new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store', 'X-Robots-Tag': NOINDEX } });
   }
 
   if (url.pathname === '/__login') {
-    if (request.method !== 'POST') return new Response(null, { status: 303, headers: { Location: '/' } });
-    const form = await request.formData();
-    const target = safeNext(form.get('next'));
-    const given = String(form.get('password') || '');
+    if (request.method !== 'POST') return new Response(null, { status: 303, headers: { Location: '/', 'X-Robots-Tag': NOINDEX } });
+    let target = '/', given = '';
+    try {
+      const form = await request.formData();
+      target = safeNext(form.get('next'), url.origin);
+      given = String(form.get('password') || '');
+    } catch {
+      return loginPage('/', true); // malformed body: show the form again rather than an error page
+    }
     // compare fixed-length digests so the comparison takes the same time whatever the input
     const ok = safeEqual(await hmac(env.AUTH_SECRET, `pw.${given}`), await hmac(env.AUTH_SECRET, `pw.${env.SITE_PASSWORD}`));
     if (!ok) {
@@ -112,6 +129,7 @@ export async function onRequest({ request, env, next }) {
         Location: target,
         'Set-Cookie': `${COOKIE}=${await makeToken(env.AUTH_SECRET)}; Path=/; Max-Age=${MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
         'Cache-Control': 'no-store',
+        'X-Robots-Tag': NOINDEX,
       },
     });
   }
@@ -119,9 +137,12 @@ export async function onRequest({ request, env, next }) {
   if (await validToken(readCookie(request, COOKIE), env.AUTH_SECRET)) {
     const res = await next();
     const out = new Response(res.body, res);
-    out.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    out.headers.set('X-Robots-Tag', NOINDEX);
+    // gated content must not sit in shared caches, and pages must not come back from the cache after logout
+    const html = (out.headers.get('Content-Type') || '').includes('text/html');
+    out.headers.set('Cache-Control', html ? 'private, no-store' : 'private, max-age=0, must-revalidate');
     return out;
   }
 
-  return loginPage(url.pathname + url.search, false);
+  return loginPage(safeNext(url.pathname + url.search, url.origin), false);
 }

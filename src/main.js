@@ -66,7 +66,7 @@ function selection() {
 const $ = (id) => document.getElementById(id);
 
 function renderTabs() {
-  $('tabs').innerHTML = TOWERS.map((t, i) => `<button role="tab" aria-selected="${i === S.tower}" data-t="${i}"><span class="t-name">${t.name}</span><span class="t-phase">${t.phase}</span></button>`).join('');
+  $('tabs').innerHTML = TOWERS.map((t, i) => `<button type="button" aria-pressed="${i === S.tower}" data-t="${i}"><span class="t-name">${t.name}</span><span class="t-phase">${t.phase}</span></button>`).join('');
 }
 
 function renderViewerInfo() {
@@ -85,7 +85,7 @@ function renderOffers() {
     { kind: 'spire', short: 'Flèche', name: 'La flèche', desc: spireTaken ? 'Déjà parrainée' : 'Le sommet de la tour, sous la croix', price: 2500, off: spireTaken },
   ];
   $('offersSub').textContent = `Tour de la ${TOWERS[t].name} · nous choisissons pour vous, la maquette vous le montre`;
-  $('offers').innerHTML = O.map((o) => `<button role="radio" class="offer" aria-checked="${S.kind === o.kind && S.step === 'explore'}" ${o.off ? 'disabled' : ''} data-kind="${o.kind}" aria-label="${o.name}, ${fmt(o.price)}">
+  $('offers').innerHTML = O.map((o) => `<button type="button" class="offer" aria-pressed="${S.kind === o.kind && S.step === 'explore'}" ${o.off ? 'disabled' : ''} data-kind="${o.kind}" aria-label="${o.name}, ${fmt(o.price)}">
       <span class="o-text"><span class="o-name"><span class="long">${o.name}</span><span class="short">${o.short}</span></span><span class="o-desc">${o.desc}</span></span>
       <span class="o-price">${fmt(o.price)}</span></button>`).join('');
 }
@@ -116,8 +116,19 @@ function renderFaq() {
       <div class="faq-panel"><div><p>${a}</p></div></div></div>`).join('');
 }
 
+// re-rendering replaces buttons: remember which control had focus and give it back afterwards
+function focusKey() {
+  const a = document.activeElement; if (!a) return null;
+  if (a.dataset && a.dataset.t) return `[data-t="${a.dataset.t}"]`;
+  if (a.dataset && a.dataset.kind) return `[data-kind="${a.dataset.kind}"]`;
+  if (a.id === 'reroll') return '#reroll';
+  return null;
+}
+
 function render() {
+  const keep = focusKey();
   renderTabs(); renderViewerInfo(); renderOffers(); renderSlot();
+  if (keep) { const el = document.querySelector(keep); if (el && !el.classList.contains('off')) el.focus(); }
   const explore = S.step === 'explore';
   view.update({
     tower: S.tower,
@@ -130,11 +141,21 @@ function render() {
 }
 
 /* ---------- wiring ---------- */
-const view = new Basilica($('scene'), {
-  compact: isMobile(),
-  onState: (st) => { $('loading').hidden = !st.loading; const b = $('overview'); b.setAttribute('aria-pressed', String(!!st.overview)); b.classList.toggle('on', !!st.overview); },
-});
-$('loading').hidden = true;
+// if WebGL is unavailable (old device, disabled, some in-app browsers) keep the rest of the page working
+let view;
+try {
+  view = new Basilica($('scene'), {
+    compact: isMobile(),
+    onState: (st) => { $('loading').hidden = !st.loading; const b = $('overview'); b.setAttribute('aria-pressed', String(!!st.overview)); b.classList.toggle('on', !!st.overview); },
+  });
+  $('loading').hidden = true;
+} catch (err) {
+  console.warn('3D view unavailable', err);
+  view = { update() {}, zoomIn() {}, zoomOut() {}, recenter() {}, toggleOverview() {} };
+  const l = $('loading'); l.hidden = false; l.classList.add('fallback');
+  l.textContent = 'La vue 3D ne peut pas s’afficher sur cet appareil. Vous pouvez tout de même choisir votre geste ci-dessous.';
+  document.querySelector('.viewer-ctrl').hidden = true;
+}
 $('zin').onclick = () => view.zoomIn();
 $('zout').onclick = () => view.zoomOut();
 $('recenter').onclick = () => view.recenter();
