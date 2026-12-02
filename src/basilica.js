@@ -97,7 +97,7 @@ export class Basilica {
     const scene = new T.Scene(); this.scene = scene;
     const cam = new T.PerspectiveCamera(35, 1, 1, 2000);
     this.cam = cam;
-    scene.fog = new T.Fog(0xF4E9DC, 280, 760); this.fogRef = scene.fog;
+    scene.fog = new T.Fog(0xF4E9DC, 300, 900); this.fogRef = scene.fog;
     // light: golden hour by default (cool sky / warm ground bounce, a warm low sun from the front-right casting shadows,
     // a faint back fill).
     this.light = { hemi: 1.4, sun: 3.6 };
