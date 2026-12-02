@@ -551,8 +551,7 @@ export function buildChapel(B, M) {
     const wz = bz0 + (k + 0.5) * bl / 5;
     B.add(box(0.1, 2.6, 1.7), M.dark, ex + 0.04, 9.2, wz);                                                    // upper windows
     B.add(box(0.2, 0.25, 2.1), M.lime, ex + 0.1, 7.75, wz);
-    if (k === 2) { B.onFace(arch(1.8, 3.2, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 0); B.onFace(archFrame(1.8, 3.2, 0.25, 0.2), M.lime, 26.5, wz, 7.06, Math.PI / 2, 0); }
-    else B.add(box(0.1, 1.8, 1.3), M.dark, ex + 0.04, 3.4, wz);                                               // ground-floor windows
+    if (k === 2) { B.onFace(arch(1.8, 3.2, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 0); B.onFace(archFrame(1.8, 3.2, 0.25, 0.2), M.lime, 26.5, wz, 7.06, Math.PI / 2, 0); }   // arched door
   }
   B.add(box(0.3, 0.3, bl), M.lime, ex + 0.15, 6.0, bm);                                                       // string course
   // hipped pavilion at the far end, towards the apse
@@ -560,8 +559,7 @@ export function buildChapel(B, M) {
   B.add(box(14.6, 15, pl), M.ochre, 26.8, 7.5, pm, 0, { edges: true });
   B.add(box(15.2, 0.5, pl + 0.6), M.shade, 26.8, 15.1, pm);
   B.add(new T.ConeGeometry(1, 1, 4, 1), M.tile, 26.8, 15.35 + 2.0, pm, Math.PI / 4, { s: [15.4 / Math.SQRT2, 4.0, (pl + 0.8) / Math.SQRT2], lo: 0 });
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) B.add(box(0.1, 1.7, 1.2), M.dark, 34.12, 3.0 + r * 4.4, pz0 + (k + 0.5) * pl / 4);
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) B.add(box(1.2, 1.7, 0.1), M.dark, 20.5 + (k + 0.5) * 12.6 / 4, 3.0 + r * 4.4, pz0 - 0.04);
+  [-0.8, 0.8].forEach((o) => B.add(box(0.1, 1.9, 1.2), M.dark, 34.12, 11.6, pm + o));                         // the pair of windows seen in the photos
   // entrance block facing the esplanade, with its great arch (scan)
   B.add(box(12, 16, 5), M.ochre, 27.5, 8, 7.8, 0, { edges: true });
   B.add(tri(12.4, 3.0, 5.2), M.tile, 27.5, 16, 7.8, 0, { lo: 0 });
@@ -578,16 +576,16 @@ export function buildChapel(B, M) {
     B.onFace(ring(0.45, 0.7, 12), M.lime, cx, cz, 4.06, th, 22.6); B.onFace(new T.CircleGeometry(0.45, 12), M.dark, cx, cz, 4.03, th, 22.6);
     [-0.85, 0, 0.85].forEach((o) => B.onFace(arch(0.6, 2.2, 0.2), M.dark, cx, cz, 4.02, th, 25.0, o));
   });
-  B.add(oct(3.5, 3.6, 2), M.lime, cx, 32.0, cz, 0, { edges: true });                                         // octagonal stage in white stone
+  B.add(oct(3.95, 3.6, 2), M.lime, cx, 32.0, cz, 0, { edges: true });                                        // octagonal stage in white stone, as wide as the tower
   for (let f = 0; f < 8; f++) {
     const th = f * Math.PI / 4;
-    [-0.42, 0.42].forEach((o) => B.onFace(arch(0.55, 1.8, 0.15), M.dark, cx, cz, 3.52, th, 30.7, o));
-    B.onFace(tri(2.4, 1.9, 0.35), M.lime, cx, cz, 3.55, th, 33.6, 0, { edges: true });                        // small gable on each face, rising into the dome
+    [-0.5, 0.5].forEach((o) => B.onFace(arch(0.6, 1.8, 0.15), M.dark, cx, cz, 3.97, th, 30.7, o));
+    B.onFace(tri(2.9, 1.9, 0.35), M.lime, cx, cz, 4.0, th, 33.6, 0, { edges: true });                        // small gable on each face, rising into the dome
   }
   // bulbous dome in slate, faceted in eight ribbed panels
-  const dome = new T.LatheGeometry([[3.1, 0], [3.5, 1.2], [3.3, 2.3], [2.5, 3.3], [1.4, 4.1], [0.75, 4.45], [0.001, 4.5]].map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8);
+  const dome = new T.LatheGeometry([[3.6, 0], [4.0, 1.2], [3.8, 2.4], [2.9, 3.4], [1.6, 4.2], [0.8, 4.55], [0.001, 4.6]].map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8);
   B.add(dome, M.slate, cx, 33.8, cz, Math.PI / 8, { lo: 0 });
-  B.add(oct(0.85, 1.3), M.lime, cx, 38.95, cz);                                                                 // little lantern
+  B.add(oct(0.95, 1.3), M.lime, cx, 39.05, cz);                                                                 // little lantern
   B.add(cyl(1.05, 1.2, 2.1, 10), M.shade, cx, 40.65, cz);                                                       // pedestal
   // gilded statue of the Virgin (about 8 m with her crown), standing, facing the city (−z): a long robe falling
   // straight, a veil, a crown, her forearms held forward with open hands
