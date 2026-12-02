@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Adoptez une pierre · Notre-Dame de Fourvière</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&family=Playfair+Display:ital@1&display=swap">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div class="demo-banner">Maquette de démonstration · aucun paiement réel</div>
+
+  <header class="site-header">
+    <a class="logo" href="#" aria-label="Notre-Dame de Fourvière, accueil">
+      <svg width="40" height="40" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" fill="#2382C8"/><path d="M9 26V14l8-6 8 6v12M13 26v-7a4 4 0 0 1 8 0v7M17 4v4" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
+      <span class="logo-text"><span class="logo-small">Notre-Dame de</span><span class="logo-big">Fourvière</span></span>
+    </a>
+    <nav class="main-nav" aria-label="Menu principal">
+      <a href="#">Découvrir</a><a href="#">Visiter</a><a href="#">Prier</a><a href="#">Culture</a><a href="#" class="active">Soutenir</a>
+    </nav>
+    <a class="btn-donate" href="#">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14S2 10 2 6a3 3 0 0 1 6-1 3 3 0 0 1 6 1c0 4-6 8-6 8z" fill="#fff"/></svg>Faire un don</a>
+    <button class="menu-btn" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="#1A2F4A" stroke-width="1.6"/></svg></button>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="hero-text">
+        <h1>Adoptez une pierre</h1>
+        <p class="lede">Les quatre tours de Fourvière ont besoin de vous. Choisissez votre geste.</p>
+      </div>
+      <div class="progress">
+        <div class="progress-row"><strong>312 400 € collectés · 2 140 donateurs</strong><span>objectif 500 000 €</span></div>
+        <div class="bar"><div style="width:62%"></div></div>
+      </div>
+    </section>
+
+    <section class="donate wrap" aria-label="Choisir et faire un don">
+      <div class="viewer-col">
+        <div class="tabs" role="tablist" aria-label="Tours" id="tabs"></div>
+        <div class="viewer">
+          <canvas id="scene" role="img" aria-label="Vue 3D de la basilique, la sélection choisie y est mise en lumière"></canvas>
+          <div class="viewer-info" aria-live="polite"><div class="viewer-title" id="towerTitle"></div><div id="towerSub"></div></div>
+          <div class="viewer-ctrl">
+            <button id="zin" aria-label="Zoomer">+</button>
+            <button id="zout" aria-label="Dézoomer">−</button>
+            <button id="recenter" aria-label="Recentrer sur la sélection" title="Recentrer"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="11" r="2.3" fill="currentColor"/><path d="M11 1.5v3.2M11 17.3v3.2M1.5 11h3.2M17.3 11h3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            <button id="overview" aria-label="Vue d’ensemble de la basilique" aria-pressed="false" title="Vue d’ensemble"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M2 8V2h6M14 2h6v6M20 14v6h-6M8 20H2v-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 15v-5l3-2.5 3 2.5v5M10 15v-2.2a1 1 0 0 1 2 0V15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div class="legend">
+            <span><i class="sw free"></i>Disponible</span><span><i class="sw taken"></i>Adoptée</span><span><i class="sw mine"></i>Votre choix</span>
+          </div>
+          <div class="hint">Glisser pour tourner · pincer ou molette pour zoomer</div>
+          <div class="loading" id="loading">Chargement de la vue 3D…</div>
+        </div>
+      </div>
+
+      <aside class="side" id="side">
+        <div class="card offers-card" id="offersCard">
+          <h2>Choisissez votre geste</h2>
+          <p class="muted" id="offersSub"></p>
+          <div class="offers" role="radiogroup" aria-label="Type de don" id="offers"></div>
+          <p class="muted small">Vous préférez donner le montant de votre choix ? <a href="#">Don libre</a></p>
+        </div>
+        <div class="slot" id="slot"></div>
+      </aside>
+    </section>
+
+    <section class="chantier" aria-labelledby="chantier-t">
+      <div class="wrap chantier-grid">
+        <div>
+          <h2 id="chantier-t" class="sec-title">Le chantier des quatre tours</h2>
+          <p class="lede">Intempéries répétées, érosion du temps : les tours qui veillent sur Lyon depuis plus de cent cinquante ans sont gravement endommagées.</p>
+          <p class="body">Le chantier se déroule en deux phases. Les tours ouest, de la Justice et de la Force, sont sous échafaudage depuis mars 2026. Les tours de la Prudence et de la Tempérance suivront, pour une fin des travaux prévue fin 2027. La Fondation Fourvière, propriétaire du site, finance ces travaux grâce aux subventions et aux dons des particuliers.</p>
+          <div class="figures">
+            <div><b>5,2 M€</b><span>coût total du chantier</span></div>
+            <div><b>2026–27</b><span>deux phases de travaux</span></div>
+            <div><b>2,5 M</b><span>pèlerins et visiteurs par an</span></div>
+          </div>
+          <div class="funding">
+            <div class="progress-row"><strong>Environ 3 M€ déjà réunis</strong><span>environ 2,2 M€ restent à trouver</span></div>
+            <div class="bar stacked"><div style="width:38%;background:#2382C8"></div><div style="width:19%;background:#1A2F4A"></div><div style="width:4%;background:#758AA6"></div></div>
+            <div class="keys"><span><i style="background:#2382C8"></i>1re campagne de dons · 2 M€</span><span><i style="background:#1A2F4A"></i>Région Auvergne-Rhône-Alpes · 1 M€</span><span><i style="background:#758AA6"></i>Fondation du patrimoine · 0,2 M€</span></div>
+            <p class="note">Chiffres de presse, printemps 2026 : à mettre à jour par la Fondation.</p>
+          </div>
+        </div>
+        <ol class="timeline" aria-label="Calendrier du chantier">
+          <li><span class="dot"></span><div class="when">1872 – 1896</div><div>Construction de la basilique, financée par des dons privés</div></li>
+          <li><span class="dot"></span><div class="when">2024 – 2025</div><div>Premier appel aux dons : 2 M€ réunis pour les deux tours les plus abîmées</div></li>
+          <li class="blue"><span class="dot fill"></span><div class="when">Mars 2026</div><div>Phase 1 : échafaudages sur les tours de la Justice et de la Force</div></li>
+          <li class="here"><span class="dot gold"></span><div class="when">Vous êtes ici · décembre 2026</div><div>Chaque pierre adoptée finance la suite du chantier</div></li>
+          <li class="blue"><span class="dot"></span><div class="when">Avril 2027</div><div>Fin de la phase 1 · phase 2 sur les tours de la Prudence et de la Tempérance</div></li>
+          <li class="blue"><span class="dot"></span><div class="when">Fin 2027</div><div>Les quatre tours restaurées</div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="donors" aria-labelledby="donors-t">
+      <div class="wrap">
+        <div class="donors-head">
+          <div>
+            <h2 id="donors-t" class="sec-title">Ils ont adopté une pierre</h2>
+            <p class="lede">Leur nom est désormais lié aux tours de Fourvière.</p>
+          </div>
+          <a class="btn-outline" href="#">Voir les 2 140 donateurs</a>
+        </div>
+        <ul class="donor-grid">
+          <li><b>Famille Durand</b><span>Pierre C4 · tour de la Justice</span><q>Pour nos enfants, baptisés ici.</q></li>
+          <li class="gold"><b>Paroisse Saint-Just</b><span>Assise D · tour de la Force</span><q>Toute la paroisse s’y est mise.</q></li>
+          <li><b>Marie et Antoine</b><span>Pierre de corniche A7 · tour de la Justice</span><q>Mariés à Fourvière en 1998.</q></li>
+          <li><b>Anonyme</b><span>Pierre F12 · tour de la Force</span></li>
+          <li><b>Lucas, 9 ans</b><span>Pierre B18 · tour de la Justice</span><q>Offerte par Mamie pour mon anniversaire.</q></li>
+          <li><b>En mémoire de Jeanne Mercier</b><span>Pierre C21 · tour de la Prudence</span></li>
+          <li><b>Les amis du Vieux-Lyon</b><span>Pierre E2 · tour de la Force</span></li>
+          <li><b>Famille Nguyen</b><span>Pierre D9 · tour de la Tempérance</span><q>Merci Marie de veiller sur Lyon.</q></li>
+        </ul>
+        <p class="note">Noms et messages de démonstration.</p>
+      </div>
+    </section>
+
+    <section class="faq" aria-labelledby="faq-t">
+      <div class="wrap narrow">
+        <h2 id="faq-t" class="sec-title">Questions fréquentes</h2>
+        <div id="faq"></div>
+        <p class="note">Réponses fiscales à faire valider par la Fondation avant publication.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <form class="newsletter" id="newsletter">
+      <label for="nl-mail">S’abonner à la newsletter</label>
+      <input id="nl-mail" type="email" placeholder="Votre adresse e-mail">
+      <button type="submit">Valider</button>
+    </form>
+    <div class="foot-grid">
+      <div class="foot-logo">
+        <svg width="48" height="48" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="16" fill="#2E5A7C"/><path d="M10 25V14l7-5 7 5v11M13.5 25v-6a3.5 3.5 0 0 1 7 0v6" stroke="#fff" stroke-width="1.5" fill="none"/></svg>
+        <span class="logo-text"><span class="logo-small">Notre-Dame de</span><span class="logo-big">Fourvière</span></span>
+      </div>
+      <div class="foot-cell">
+        <div class="foot-title">Une question ?</div>
+        <a class="btn-outline arrow" href="#">Nous contacter <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true"><path d="M0 5h32M28 1l4 4-4 4" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></a>
+      </div>
+      <div class="foot-cell">
+        <div class="foot-title">Suivez-nous</div>
+        <div class="socials">
+          <a href="#" aria-label="Facebook"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 19v-7.5h2.6l.4-3h-3V6.6c0-.9.3-1.5 1.5-1.5h1.6V2.4a21 21 0 0 0-2.3-.1c-2.3 0-3.9 1.4-3.9 4v2.2H5.8v3h2.6V19z" fill="currentColor"/></svg></a>
+          <a href="#" aria-label="Instagram"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4.5" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="14.6" cy="5.4" r="1.1" fill="currentColor"/></svg></a>
+          <a href="#" aria-label="YouTube"><svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="3.5" width="20" height="13" rx="3.5" fill="currentColor"/><path d="M9 7v6l5-3z" fill="#fff"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bar">
+      <nav aria-label="Liens utiles"><a href="#">Bénévolat</a><a href="#">Audioguide</a></nav>
+      <nav aria-label="Informations légales" class="legal"><a href="#">Plan du site</a><a href="#">Mentions légales</a><span>© Notre-Dame de Fourvière</span><a href="/logout">Se déconnecter</a></nav>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

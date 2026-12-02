@@ -1,0 +1,3 @@
+# copy to .dev.vars for `npm run pages:dev` (never commit .dev.vars)
+SITE_PASSWORD=change-me
+AUTH_SECRET=replace-with-a-long-random-string
