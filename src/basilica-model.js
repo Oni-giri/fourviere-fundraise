@@ -546,7 +546,7 @@ export function buildChapel(B, M) {
   B.add(box(14, 12.5, bl), M.ochre, 26.5, 6.25, bm, 0, { edges: true });
   B.add(box(14.6, 0.5, bl + 0.4), M.shade, 26.5, 12.5, bm);
   B.add(tri(15.0, 3.2, bl + 0.6), M.tile, 26.5, 12.7, bm, 0, { edges: true, lo: 0 });
-  for (let k = 0; k <= 5; k++) B.add(box(0.5, 12.5, 0.9), M.lime, ex + 0.2, 6.25, bz0 + k * bl / 5);        // pilaster strips
+  for (let k = 0; k <= 5; k++) B.add(box(0.7, 12.95, 0.9), M.lime, ex + 0.3, 6.47, bz0 + k * bl / 5);       // pilaster strips, up to the roof
   for (let k = 0; k < 5; k++) {
     const wz = bz0 + (k + 0.5) * bl / 5;
     B.onFace(arch(1.7, 2.9, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 7.8);                                  // arched windows
