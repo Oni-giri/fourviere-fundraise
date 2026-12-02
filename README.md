@@ -48,9 +48,9 @@ npm run pages:dev      # builds, then serves dist/ + functions/ on http://localh
    - `SITE_PASSWORD`: the shared password for reviewers
    - `AUTH_SECRET`: a long random string, for example from `openssl rand -base64 48`
 4. Redeploy. The `functions/` folder is picked up automatically.
-5. **Important:** if the project is on the Workers free plan, check how Functions behave when the daily request quota runs out.
-   Pages has historically defaulted to *fail open* (static files served without the Function, which would bypass the gate).
-   Every 401 counts against the quota, so if your account offers a *fail closed* setting, turn it on. Otherwise put Cloudflare Access in front.
+5. **Important, on the Workers free plan:** go to Settings → Runtime → **Fail open / closed** and choose **Fail closed**.
+   By default, once the daily Functions quota (100,000 requests, shared with Workers) runs out, Pages serves the static files
+   without running the Function, which bypasses the password gate. Every 401 counts against that quota.
 
 ### How the password gate works
 
