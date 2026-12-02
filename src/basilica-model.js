@@ -570,7 +570,7 @@ export function buildChapel(B, M) {
   // front of the chapel on the esplanade (photos): a stone porch block under a steep gable edged with small arches,
   // a deep round-arched portal of several orders with a rectangular door and an oculus in its tympanum,
   // a narrow bay with a slit window on the right, and on the left a lower wall with an open arched passage
-  const fz = 10.3, gx = 26.5, GW = 9.0, GH0 = 10.0, GHt = 4.0;
+  const fz = 10.3, gx = cx, GW = 9.0, GH0 = 10.0, GHt = 4.0;                                   // centred on the tower, as wide as it
   B.add(box(GW, GH0, 5.2), M.carve, gx, GH0 / 2, fz - 2.6, 0, { edges: true });
   B.add(tri(GW + 0.4, GHt, 0.6), M.carve, gx, GH0, fz - 0.2, 0, { edges: true });                            // stone gable
   B.add(tri(GW + 0.2, GHt - 0.1, 4.8), M.slate, gx, GH0, fz - 2.9, 0, { lo: 0 });                            // slate roof behind it
@@ -589,10 +589,7 @@ export function buildChapel(B, M) {
   B.add(arch(3.6, 1.8, 0.12), M.shade, gx, 5.6, fz + 0.08, 0, { ao: 0.75 });                                  // tympanum over the door
   B.add(box(3.6, 0.35, 0.3), M.carve, gx, 5.45, fz + 0.15);                                                  // lintel
   B.add(ring(0.3, 0.48, 12), M.carve, gx, 6.4, fz + 0.16);
-  // narrow bay on the right with a slit window
-  B.add(box(2.6, 9.0, 5.2), M.carve, gx + GW / 2 + 1.3, 4.5, fz - 2.6, 0, { edges: true });
-  B.add(arch(0.6, 2.4, 0.1), M.dark, gx + GW / 2 + 1.3, 5.2, fz + 0.03);
-  B.add(box(3.0, 0.35, 5.6), M.shade, gx + GW / 2 + 1.3, 9.15, fz - 2.6);
+  B.add(statueGeo(1.8), M.carve, gx, GH0 + GHt - 0.2, fz + 0.2, 0, { lo: 0.1 });                            // statue at the apex
   // lower wall on the left, towards the basilica, with an open arched passage
   B.add(box(3.4, 7.6, 3.0), M.carve, gx - GW / 2 - 1.7, 3.8, fz - 1.5, 0, { edges: true });
   B.add(arch(2.2, 5.4, 0.1), M.dark, gx - GW / 2 - 1.7, 0, fz + 0.03, 0, { ao: 0.85 });

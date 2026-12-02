@@ -71,13 +71,8 @@ export function buildScenery(scene, q) {
   ];
   const groundMat = vcol(); join(ground, groundMat, scene, true);
   // low horizon plane (unlit)
-  // the plain below: a carpet of distant roofs (small canvas texture, repeated) that the fog dissolves into the haze
-  const cc = document.createElement('canvas'); cc.width = cc.height = 256; const c2 = cc.getContext('2d');
-  c2.fillStyle = '#E6D3C2'; c2.fillRect(0, 0, 256, 256);
-  { let sd = 99; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }; const cols = ['#C98366', '#D3957A', '#EEDFCF', '#F3E6D8', '#C47B5C', '#DDB59B'];
-    for (let i = 0; i < 1400; i++) { c2.fillStyle = cols[Math.floor(r() * cols.length)]; c2.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 3 + Math.floor(r() * 6), 3 + Math.floor(r() * 6)); } }
-  const ct = new T.CanvasTexture(cc); ct.wrapS = ct.wrapT = T.RepeatWrapping; ct.repeat.set(60, 60); ct.colorSpace = T.SRGBColorSpace; ct.anisotropy = 4;
-  const lowMat = new T.MeshBasicMaterial({ map: ct });
+  // the plain below the hill: the colour of the streets and courtyards between the blocks, dissolved by the fog in the distance
+  const lowMat = new T.MeshBasicMaterial({ color: 0xBDAFA3 });
   const low = new T.Mesh(new T.CircleGeometry(900, 48), lowMat); low.rotation.x = H; low.position.y = -98.1; scene.add(low);
   // paving joints on the esplanade
   const joints = []; for (let i = -32; i <= 32; i += 4) joints.push(i, 0.03, 45, i, 0.03, 75); for (let j = 45; j <= 75; j += 4) joints.push(-32, 0.03, j, 32, 0.03, j);
@@ -141,7 +136,7 @@ export function buildScenery(scene, q) {
   const shadow = new T.Mesh(new T.PlaneGeometry(78, 126), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc2), transparent: true, depthWrite: false }));
   shadow.rotation.x = H; shadow.position.set(5, 0.05, -4); scene.add(shadow);
   buildBackdrop(scene);
-  buildLyon(scene, q, hillY, HX, HZ);
+  buildLyon(scene, q, groundY);
   return { skyMat };
 }
 
@@ -159,11 +154,13 @@ function buildBackdrop(scene) {
   ridge(158, [[2, 16, 0.3], [5, 9, 1.7], [11, 4, 0.2], [23, 2, 2.1]], 'rgba(203,200,206,0.8)');
   ridge(176, [[3, 13, 2.2], [7, 7, 0.9], [13, 4, 1.4], [29, 2, 0.4]], 'rgba(184,186,178,0.9)');
   // the city band: a haze-softened carpet of roofs and façades, densest at the bottom, fading upwards
-  const roofs = ['#C98A6A', '#D59B7C', '#CF9070', '#E2C2AA', '#EBD7C4', '#D8A88C'];
-  for (let i = 0; i < 9000; i++) {
-    const x = rnd() * W, t = Math.pow(rnd(), 1.6), y = Hc - t * 72;
-    g.fillStyle = roofs[Math.floor(rnd() * roofs.length)]; g.globalAlpha = 0.55 * (1 - t * 0.8);
-    g.fillRect(x, y, 2 + rnd() * 5, 1.5 + rnd() * 2.5);
+  // the same blocks as the 3D city, seen far away: a solid band of roofs and façades, rows of small rectangles
+  const roofs = ['#D4A389', '#DBAE95', '#D7A48A', '#E7CDB9', '#EEDCCB', '#DDB39C', '#C9B6A8'];
+  g.fillStyle = 'rgba(214,196,182,0.9)'; g.fillRect(0, Hc - 58, W, 58);
+  for (let i = 0; i < 16000; i++) {
+    const x = rnd() * W, t = Math.pow(rnd(), 1.25), y = Hc - t * 64;
+    g.fillStyle = roofs[Math.floor(rnd() * roofs.length)]; g.globalAlpha = 0.85 * (1 - t * 0.7);
+    g.fillRect(x, y, 3 + rnd() * 8, 1.2 + rnd() * 2.2);
   }
   g.globalAlpha = 1;
   const haze = g.createLinearGradient(0, Hc - 110, 0, Hc);                                    // aerial perspective
@@ -177,39 +174,100 @@ function buildBackdrop(scene) {
 }
 
 /*
- * Lyon below the hill, kept faint and cheap: low-poly houses (one InstancedMesh, count per tier) that fade into the fog,
- * and the Saône as a soft ribbon at the foot of the hill (east of the apse, i.e. towards −z).
+ * Lyon below the hill, as a dense city: continuous blocks of 5–6-storey buildings around courtyards on street grids,
+ * one orientation per district (Vieux Lyon at the foot of the hill, the Presqu'île between the rivers, the east bank),
+ * the Saône and the Rhône with stone quays, bridges and rows of trees. Everything is one merged mesh (+ instanced trees);
+ * colours fade towards the horizon haze with distance (aerial perspective) so the far city melts into the painted backdrop.
  */
-function buildLyon(scene, q, hillY, HX, HZ) {
+function buildLyon(scene, q, groundY) {
   let seed = 101; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const Y0 = -98;
-  const riverZ = (x) => -345 + 26 * Math.sin(x / 160 + 0.6) + 10 * Math.sin(x / 61);
-  // house: a gabled block 1 × 1 × 1 (+ roof 0.4), walls cream, roof terracotta, base at y = 0
-  const hs = new T.Shape(); hs.moveTo(-0.5, 0); hs.lineTo(0.5, 0); hs.lineTo(0.5, 1); hs.lineTo(0, 1.4); hs.lineTo(-0.5, 1); hs.closePath();
-  const hg0 = new T.ExtrudeGeometry(hs, { depth: 1, bevelEnabled: false }); hg0.translate(0, 0, -0.5);
-  const hg = hg0.index ? hg0.toNonIndexed() : hg0; if (hg !== hg0) hg0.dispose(); ['uv', 'uv1'].forEach((a) => hg.deleteAttribute(a)); hg.clearGroups();
-  { const pos = hg.attributes.position, nrm = hg.attributes.normal, col = new Float32Array(pos.count * 3), wall = new T.Color(0xEDE3D1), roof = new T.Color(0xC8714A);
-    for (let i = 0; i < pos.count; i += 3) { const c = nrm.getY(i) > 0.3 ? roof : wall; for (let k = 0; k < 3; k++) { col[(i + k) * 3] = c.r; col[(i + k) * 3 + 1] = c.g; col[(i + k) * 3 + 2] = c.b; } }
-    hg.setAttribute('color', new T.BufferAttribute(col, 3)); }
-  const houseMat = new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-  const houses = new T.InstancedMesh(hg, houseMat, q.roofs);
-  const tints = [0xFFFFFF, 0xF8E4D2, 0xFFEEDD, 0xF1D9C4, 0xF9E2C8, 0xEFD6CF, 0xFFF4E6].map((c) => new T.Color(c));   // cream, pink and ochre façades
-  let n = 0, guard = 0;
-  while (n < q.roofs && guard++ < q.roofs * 6) {
-    // denser towards the city centre across the river (−z), sparser on the far sides
-    const a = rnd() * Math.PI * 2, r = 236 + Math.pow(rnd(), 0.9) * 420;
-    const x = HX + Math.sin(a) * r, z = HZ + Math.cos(a) * r;
-    if (z > -60 && rnd() < 0.65) continue;
-    if (Math.abs(z - riverZ(x)) < 26) continue;
-    const blockYaw = Math.round(x / 90 + z / 130) * 0.35, w = 5 + rnd() * 6, d = 5 + rnd() * 6, h = 5 + rnd() * 9;
-    tmp.position.set(x, Y0, z); tmp.rotation.set(0, blockYaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0); tmp.scale.set(w, h, d); tmp.updateMatrix();
-    houses.setMatrixAt(n, tmp.matrix); houses.setColorAt(n, tints[Math.floor(rnd() * tints.length)]); n++;
-  }
-  houses.count = n; houses.matrixAutoUpdate = false; scene.add(houses);
-  // the Saône: a soft ribbon
-  const RX0 = -760, RX1 = 760, seg = 64, rv = [], ri = [];
-  for (let i = 0; i <= seg; i++) { const x = RX0 + (RX1 - RX0) * i / seg, z = riverZ(x); rv.push(x, Y0 + 0.15, z - 16, x, Y0 + 0.15, z + 16); if (i < seg) { const b = i * 2; ri.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
-  const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rv, 3)); rg.setIndex(ri); rg.computeVertexNormals();
-  const riverMat = new T.MeshLambertMaterial({ color: 0x9DB3BC, emissive: 0x1d2a33 });
-  const river = new T.Mesh(rg, riverMat); river.matrixAutoUpdate = false; scene.add(river);
+  const saoneZ = (x) => -345 + 26 * Math.sin(x / 160 + 0.6) + 10 * Math.sin(x / 61);
+  const rhoneZ = (x) => -600 + 20 * Math.sin(x / 210 + 1.9);
+  const HAZE = new T.Color(0xE9DDD3), tmpC = new T.Color(), tmpH = { h: 0, s: 0, l: 0 };
+  const hazed = (hex, d) => {                                                    // aerial perspective: paler, less saturated, towards the haze
+    const k = Math.min(1, Math.max(0, (d - 240) / 460)), kk = k * k * (3 - 2 * k) * 0.72;
+    tmpC.set(hex); tmpC.getHSL(tmpH); tmpC.setHSL(tmpH.h, tmpH.s * (1 - 0.55 * kk), tmpH.l); return tmpC.clone().lerp(HAZE, kk);
+  };
+  const WALLS = [0xF1E3CF, 0xE9CFA8, 0xEDCBBE, 0xF2DFB0, 0xE6DED2, 0xF4E8DA, 0xE3C29E];
+  const ROOFS = [0xC8714A, 0xBF6A47, 0xD08560, 0xB5664A, 0xC9805E, 0xA95E45];
+  // raw triangle soup with flat normals and vertex colours
+  const P = [], N = [], C = [];
+  const tri = (a, b, c, col) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; [a, b, c].forEach((p) => { P.push(p[0], p[1], p[2]); N.push(nx, ny, nz); C.push(col.r, col.g, col.b); }); };
+  const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
+  // one building: an oriented box (centre cx, cz, half-sizes hx along u, hz along v), height h, a gable roof along its length
+  const building = (cx, cz, ang, hx, hz, h, wall, roof) => {
+    const cu = Math.cos(ang), su = Math.sin(ang), at = (u, v, y) => [cx + u * cu - v * su, y, cz + u * su + v * cu];
+    const y1 = Y0 + h, rh = Math.min(hx, hz) * 0.45, ridgeU = hx >= hz;
+    const c = [at(-hx, -hz, 0), at(hx, -hz, 0), at(hx, hz, 0), at(-hx, hz, 0)].map((p) => [p[0], Y0, p[2]]), t = c.map((p) => [p[0], y1, p[2]]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(c[i], t[i], t[j], c[j], wall); }
+    if (ridgeU) { const r0 = at(-hx, 0, 0), r1 = at(hx, 0, 0); const R0 = [r0[0], y1 + rh, r0[2]], R1 = [r1[0], y1 + rh, r1[2]];
+      quad(t[0], R0, R1, t[1], roof); quad(t[2], R1, R0, t[3], roof); tri(t[1], R1, t[2], wall); tri(t[3], R0, t[0], wall); }
+    else { const r0 = at(0, -hz, 0), r1 = at(0, hz, 0); const R0 = [r0[0], y1 + rh, r0[2]], R1 = [r1[0], y1 + rh, r1[2]];
+      quad(t[1], R0, R1, t[2], roof); quad(t[3], R1, R0, t[0], roof); tri(t[0], R0, t[1], wall); tri(t[2], R1, t[3], wall); }
+  };
+  // districts: [test(x, z), grid angle, cell size, density]
+  const inRiver = (x, z, m) => Math.abs(z - saoneZ(x)) < 17 + m || Math.abs(z - rhoneZ(x)) < 30 + m;
+  const districts = [
+    [(x, z) => z > saoneZ(x) && z < 60, 0.05, 44, 1.0],                          // Vieux Lyon and the foot of the hill (north and south of it)
+    [(x, z) => z < saoneZ(x) && z > rhoneZ(x), 0.12, 50, 1.0],                   // the Presqu'île
+    [(x, z) => z < rhoneZ(x), -0.04, 56, 1.0],                                   // the east bank
+    [(x, z) => z >= 60, 0.3, 46, 0.45],                                          // the west, towards Saint-Just: looser, greener
+  ];
+  const cells = [];
+  districts.forEach(([inside, ang, cell, dens], di) => {
+    const cu = Math.cos(ang), su = Math.sin(ang);
+    for (let i = -16; i <= 16; i++) for (let j = -16; j <= 16; j++) {
+      const u = i * cell, v = j * cell, x = u * cu - v * su, z = u * su + v * cu, d = Math.hypot(x, z);
+      if (d > 690 || !inside(x, z) || inRiver(x, z, cell * 0.45)) continue;
+      const half = cell / 2 - 4;
+      if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([a, b]) => groundY(x + (a * cu - b * su) * half, z + (a * su + b * cu) * half) > -96.5)) continue;
+      if (rnd() > dens) continue;
+      cells.push({ x, z, d, ang, cell, park: rnd() < 0.05 });
+    }
+  });
+  cells.sort((a, b) => a.d - b.d);
+  const blocks = cells.slice(0, q.blocks), treesAt = [];
+  blocks.forEach(({ x, z, d, ang, cell, park }) => {
+    const bw = cell - 8 - rnd() * 4, bd = cell - 8 - rnd() * 4, wd = 9 + rnd() * 3;           // block size, wing depth
+    if (park) { for (let k = 0; k < 6; k++) treesAt.push([x + (rnd() - 0.5) * bw * 0.8, z + (rnd() - 0.5) * bd * 0.8, d]); return; }
+    const cu = Math.cos(ang), su = Math.sin(ang), at = (u, v) => [x + u * cu - v * su, z + u * su + v * cu];
+    const seg = (u0, u1, v0, v1) => {                                            // one building of the block
+      const [px, pz] = at((u0 + u1) / 2, (v0 + v1) / 2), h = 13 + rnd() * 8;
+      building(px, pz, ang, (u1 - u0) / 2, (v1 - v0) / 2, h, hazed(WALLS[Math.floor(rnd() * WALLS.length)], d), hazed(ROOFS[Math.floor(rnd() * ROOFS.length)], d));
+    };
+    const hu = bw / 2, hv = bd / 2, m = rnd() * 0.3 + 0.35;
+    seg(-hu, -hu + bw * m, -hv, -hv + wd); seg(-hu + bw * m, hu, -hv, -hv + wd);             // front wing in two buildings
+    seg(-hu, hu - bw * m, hv - wd, hv); seg(hu - bw * m, hu, hv - wd, hv);                   // back wing
+    seg(-hu, -hu + wd, -hv + wd, hv - wd); seg(hu - wd, hu, -hv + wd, hv - wd);              // side wings
+  });
+  const bg = new T.BufferGeometry();
+  bg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+  const city = new T.Mesh(bg, new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
+  city.matrixAutoUpdate = false; scene.add(city);
+  // rivers with stone quays, bridges and rows of plane trees along the quays
+  const ribbon = (zf, half, y, hex, fadeHex) => {
+    const RX0 = -720, RX1 = 720, segs = 80, pv = [], cv = [], iv = [];
+    for (let i = 0; i <= segs; i++) { const x = RX0 + (RX1 - RX0) * i / segs, z = zf(x), col = hazed(hex, Math.hypot(x, z)); pv.push(x, y, z - half, x, y, z + half); cv.push(col.r, col.g, col.b, col.r, col.g, col.b); if (i < segs) { const b = i * 2; iv.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pv, 3)); g.setAttribute('color', new T.Float32BufferAttribute(cv, 3)); g.setIndex(iv); g.computeVertexNormals();
+    const m = new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: fadeHex || 0x000000 })); m.matrixAutoUpdate = false; scene.add(m);
+  };
+  [[saoneZ, 17], [rhoneZ, 30]].forEach(([zf, w]) => {
+    ribbon(zf, w + 6, Y0 + 0.1, 0xD9CDBB);                                       // quays
+    ribbon(zf, w, Y0 + 0.18, 0x8FA6A4, 0x1a2629);                                // water
+    for (let x = -680; x <= 680; x += 14) [-1, 1].forEach((s) => { const z = zf(x) + s * (w + 3.5); if (Math.hypot(x, z) < 690 && rnd() < 0.85) treesAt.push([x + (rnd() - 0.5) * 4, z, Math.hypot(x, z)]); });
+  });
+  const bridges = [];
+  [[saoneZ, 17, [-230, -70, 80, 230]], [rhoneZ, 30, [-260, -60, 140, 330]]].forEach(([zf, w, xs]) => xs.forEach((bx) => {
+    const z0 = zf(bx), ang = Math.atan(-(zf(bx + 1) - zf(bx - 1)) / 2), d = Math.hypot(bx, z0);
+    const g = new T.BoxGeometry(9, 1.2, 2 * w + 14); g.rotateY(ang); g.translate(bx, Y0 + 1.0, z0); bridges.push(g);
+    const col = hazed(0xE6DCCB, d), n = g.attributes.position.count, cc = new Float32Array(n * 3); for (let i = 0; i < n; i++) { cc[i * 3] = col.r; cc[i * 3 + 1] = col.g; cc[i * 3 + 2] = col.b; } g.setAttribute('color', new T.BufferAttribute(cc, 3)); g.deleteAttribute('uv');
+  }));
+  const bm = new T.Mesh(mergeGeometries(bridges), new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true })); bm.matrixAutoUpdate = false; scene.add(bm);
+  bridges.forEach((g) => g.dispose());
+  // trees of the quays and squares
+  const nT = Math.min(treesAt.length, q.cityTrees), ct = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: 0xffffff }), nT);
+  const greens = [0x6E9A55, 0x5B8A4A, 0x86AD62, 0x739E5A];
+  for (let i = 0; i < nT; i++) { const [x, z, d] = treesAt[i], s = 3 + rnd() * 1.5; tmp.position.set(x, Y0 + s, z); tmp.scale.set(s, s * 1.1, s); tmp.rotation.set(0, rnd() * 6, 0); tmp.updateMatrix(); ct.setMatrixAt(i, tmp.matrix); ct.setColorAt(i, hazed(greens[i % 4], d)); }
+  ct.matrixAutoUpdate = false; scene.add(ct);
 }
