@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, TOWER } from './basilica-model.js';
 
 /*
  * Basilica — the 3D view of Notre-Dame de Fourvière used by the donation page.
@@ -54,25 +55,24 @@ export class Basilica {
     const T = THREE;
     const r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+    r.shadowMap.autoUpdate = false;                       // static building + fixed sun: render the shadow map once
     this.r = r;
     const scene = new T.Scene();
     const cam = new T.PerspectiveCamera(35, 1, 1, 2000);
     this.cam = cam;
     scene.fog = new T.Fog(0xF7F9FC, 260, 520); this.fogRef = scene.fog;
-    const hemi = new T.HemisphereLight(0xffffff, 0xe6dccb, 2.5); scene.add(hemi); this.hemi = hemi;
-    const sun = new T.DirectionalLight(0xfff1dc, 2.3); sun.position.set(-50, 90, 90); scene.add(sun); this.sun = sun;
-    const fill = new T.DirectionalLight(0xdfe8ff, 0.9); fill.position.set(70, 40, -60); scene.add(fill);
+    // light: cool sky / warm ground bounce, a warm sun from the front-right casting shadows, a faint back fill
+    this.light = { hemi: 1.6, sun: 3.4 };
+    const hemi = new T.HemisphereLight(0xE2EAF7, 0xEAE3D6, this.light.hemi); scene.add(hemi); this.hemi = hemi;
+    const sun = new T.DirectionalLight(0xFFF0DC, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
+    sun.castShadow = true;
+    const sm = this.props.compact ? 1024 : 2048;
+    sun.shadow.mapSize.set(sm, sm);
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = this.props.compact ? 0.09 : 0.05; sun.shadow.radius = 3;
+    const fill = new T.DirectionalLight(0xDCE6FF, 0.5); scene.add(fill); this.fill = fill;   // opposite the sun, see fitShadow()
     // --- procedural basilica, proportions measured from a reference scan (1 unit ≈ 1 m) ---
-    const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.18 });
-    const M = (c) => new T.MeshLambertMaterial({ color: c });
-    const lime = M(0xF3EEE4), shade = M(0xE7E0D3), dark = M(0x2A3644), granite = M(0x74808C), slate = M(0x5A6672),
-      bronze = M(0x5F927F), gold = M(0xE0B243), ochre = M(0xEAD6AA), tile = M(0xB96C48);
-    const add = (g, m, x, y, z, ry, edges) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; if (edges !== false) o.add(new T.LineSegments(new T.EdgesGeometry(g, 28), edgeMat)); scene.add(o); return o; };
-    const box = (w, h, d) => new T.BoxGeometry(w, h, d);
-    const oct = (apo, h) => { const g = new T.CylinderGeometry(apo / Math.cos(Math.PI / 8), apo / Math.cos(Math.PI / 8), h, 8); g.rotateY(Math.PI / 8); return g; };
-    const tri = (w, h, d) => { const s = new T.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g; };
-    const arch = (w, h, d) => { const r = w / 2, s = new T.Shape(); s.moveTo(-r, 0); s.lineTo(-r, h - r); s.absarc(0, h - r, r, Math.PI, 0, true); s.lineTo(r, 0); s.closePath(); const g = new T.ExtrudeGeometry(s, { depth: d || 0.3, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -(d || 0.3) / 2); return g; };
-    const onFace = (g, m, x, z, apo, th, y, off) => add(g, m, x + Math.sin(th) * apo + Math.cos(th) * (off || 0), y, z + Math.cos(th) * apo - Math.sin(th) * (off || 0), th, false);
+    const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.1 });
     // --- scenery: sky, hilltop, esplanade, belvedere terrace, trees, contact shadow ---
     this.skyMat = new T.ShaderMaterial({
       uniforms: { uDim: { value: 0 } }, side: T.BackSide, depthWrite: false, fog: false,
@@ -86,13 +86,13 @@ export class Basilica {
     const HX = 5, HZ = 8;
     const prof = [[0, 0], [70, 0], [76, -1.6], [88, -8], [102, -16], [118, -22], [136, -25.5], [170, -26]];
     const hillY = (r) => { for (let i = 1; i < prof.length; i++) if (r <= prof[i][0]) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i]; return y0 + (y1 - y0) * (r - r0) / (r1 - r0); } return -26; };
-    const hill = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)).reverse(), 64), flat(0xBFCDA8)); hill.position.set(HX, -0.06, HZ); scene.add(hill);
-    const lawn = new T.Mesh(new T.CircleGeometry(70, 64), flat(0xD9DFCB)); lawn.rotation.x = -Math.PI / 2; lawn.position.set(HX, -0.04, HZ); scene.add(lawn);
+    const hill = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)).reverse(), 64), flat(0xBFCDA8)); hill.position.set(HX, -0.06, HZ); hill.receiveShadow = true; scene.add(hill);
+    const lawn = new T.Mesh(new T.CircleGeometry(70, 64), flat(0xD9DFCB)); lawn.rotation.x = -Math.PI / 2; lawn.position.set(HX, -0.04, HZ); lawn.receiveShadow = true; scene.add(lawn);
     const low = new T.Mesh(new T.CircleGeometry(900, 48), new T.MeshBasicMaterial({ color: 0xE6ECE8 })); low.rotation.x = -Math.PI / 2; low.position.y = -26.1; scene.add(low);
     // paved footprint around the basilica and the esplanade in front of the portal
     const paving = flat(0xECE7DE);
-    const foot = new T.Mesh(new T.PlaneGeometry(62, 104), paving); foot.rotation.x = -Math.PI / 2; foot.position.set(4, 0, -2); scene.add(foot);
-    const espl = new T.Mesh(new T.PlaneGeometry(64, 30), paving); espl.rotation.x = -Math.PI / 2; espl.position.set(0, 0.01, 60); scene.add(espl);
+    const foot = new T.Mesh(new T.PlaneGeometry(62, 104), paving); foot.rotation.x = -Math.PI / 2; foot.position.set(4, 0, -2); foot.receiveShadow = true; scene.add(foot);
+    const espl = new T.Mesh(new T.PlaneGeometry(64, 30), paving); espl.rotation.x = -Math.PI / 2; espl.position.set(0, 0.01, 60); espl.receiveShadow = true; scene.add(espl);
     const joints = []; for (let i = -32; i <= 32; i += 4) joints.push(i, 0.03, 45, i, 0.03, 75); for (let j = 45; j <= 75; j += 4) joints.push(-32, 0.03, j, 32, 0.03, j);
     const jg = new T.BufferGeometry(); jg.setAttribute('position', new T.Float32BufferAttribute(joints, 3));
     scene.add(new T.LineSegments(jg, new T.LineBasicMaterial({ color: 0xC9C2B6, transparent: true, opacity: 0.5 })));
@@ -105,7 +105,7 @@ export class Basilica {
     // belvedere terrace behind the apse: paved crescent and balustrade looking over the city
     const TA = Math.PI / 2 + 0.25, TL = Math.PI - 0.5, TR = 19;
     const terr = new T.Mesh(new T.RingGeometry(10.6, TR, 48, 1, TA - Math.PI / 2, TL), paving);
-    terr.rotation.x = -Math.PI / 2; terr.position.set(0, 0.02, -36.5); scene.add(terr);
+    terr.rotation.x = -Math.PI / 2; terr.position.set(0, 0.02, -36.5); terr.receiveShadow = true; scene.add(terr);
     const rail = new T.Mesh(new T.TorusGeometry(TR, 0.16, 6, 64, TL), flat(0xF3EEE4));
     rail.rotation.x = -Math.PI / 2; rail.rotation.z = TA - Math.PI / 2; rail.position.set(0, 1.15, -36.5); scene.add(rail);
     const nPost = 46, postG = new T.CylinderGeometry(0.13, 0.17, 1.1, 6), posts = new T.InstancedMesh(postG, flat(0xF3EEE4), nPost), pd = new T.Object3D();
@@ -128,116 +128,38 @@ export class Basilica {
     pd.scale.set(1, 1, 1); pd.rotation.set(0, 0, 0);
     // soft contact shadow under the building
     const sc2 = document.createElement('canvas'); sc2.width = sc2.height = 128; const s2 = sc2.getContext('2d');
-    const sgr = s2.createRadialGradient(64, 64, 8, 64, 64, 64); sgr.addColorStop(0, 'rgba(40,48,60,.34)'); sgr.addColorStop(0.6, 'rgba(40,48,60,.16)'); sgr.addColorStop(1, 'rgba(40,48,60,0)');
+    const sgr = s2.createRadialGradient(64, 64, 8, 64, 64, 64); sgr.addColorStop(0, 'rgba(40,48,60,.2)'); sgr.addColorStop(0.6, 'rgba(40,48,60,.09)'); sgr.addColorStop(1, 'rgba(40,48,60,0)');
     s2.fillStyle = sgr; s2.fillRect(0, 0, 128, 128);
     const shadow = new T.Mesh(new T.PlaneGeometry(78, 126), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc2), transparent: true, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2; shadow.position.set(5, 0.05, -4); scene.add(shadow);
 
-    // nave: walls, buttresses, tall arched windows, slate roof
-    add(box(24, 26, 57), lime, 0, 13, 0);
-    add(box(25.6, 1, 58), shade, 0, 26.3, 0);
-    add(tri(25.6, 8.5, 57), slate, 0, 26.8, 0);
-    [-1, 1].forEach((sd) => {
-      [-22.5, -11.5, 0, 11.5, 22.5].forEach((z) => add(box(1.6, 25, 1.8), shade, sd * 12.4, 12.5, z));
-      [-17, -6, 6, 17].forEach((z) => { add(arch(4.2, 11.5, 0.4), dark, sd * 12.05, 10, z, sd * Math.PI / 2, false); add(new T.CircleGeometry(1.1, 16), dark, sd * 12.06, 23.2, z, sd * Math.PI / 2, false); });
-    });
-
-    // west facade and portal
-    const fz = 30.2;
-    add(box(21, 31, 3), lime, 0, 15.5, fz - 1.5);
-    add(box(24, 1.6, 9), shade, 0, 0.8, fz + 3.5);                           // porch platform
-    for (let i = 0; i < 4; i++) add(box(24 + i * 2, 0.4, 2), shade, 0, 1.4 - i * 0.4 - 0.2, fz + 8 + i * 2);   // steps
-    [-5.2, 0, 5.2].forEach((x) => add(arch(4.3, 10.5, 0.4), dark, x, 1.6, fz + 0.05, 0, false));             // three portal arches
-    [-7.8, -2.6, 2.6, 7.8].forEach((x) => {
-      add(new T.CylinderGeometry(0.62, 0.62, 10.6, 12), granite, x, 6.9, fz + 1.6);                         // granite columns
-      add(box(1.7, 0.9, 1.7), lime, x, 12.6, fz + 1.6);                                                     // capitals
-      add(box(1.7, 1.2, 1.7), shade, x, 2.2, fz + 1.6);                                                     // bases
-    });
-    add(box(19.4, 1.6, 2.6), lime, 0, 13.8, fz + 1.4);                                                      // entablature
-    add(box(19.4, 0.5, 2.7), shade, 0, 14.75, fz + 1.4);
-    for (let i = 0; i < 9; i++) {                                                                           // gallery of statues
-      const x = -8 + i * 2;
-      add(arch(1.3, 3.4, 0.3), dark, x, 16.4, fz + 0.06, 0, false);
-      add(new T.CylinderGeometry(0.3, 0.38, 2.6, 8), lime, x, 17.7, fz + 0.3, 0, false);
-      add(new T.SphereGeometry(0.32, 10, 8), lime, x, 19.25, fz + 0.3, 0, false);
-    }
-    add(box(20, 0.7, 1.4), shade, 0, 20.4, fz + 0.4);
-    add(box(16, 4.6, 0.4), shade, 0, 23.3, fz + 0.15);                                                      // carved frieze
-    for (let i = 0; i < 5; i++) add(box(0.25, 3.8, 0.2), lime, -6.4 + i * 3.2, 23.3, fz + 0.4, 0, false);
-    add(box(21.4, 0.9, 3.4), lime, 0, 26.1, fz - 1.4);
-    add(tri(21, 6.2, 3), lime, 0, 26.5, fz - 1.5);                                                          // pediment
-    add(tri(15, 4.2, 0.3), shade, 0, 27.2, fz + 0.05);
-    add(box(0.5, 3.2, 0.5), dark, 0, 34.2, fz - 1.5); add(box(2, 0.5, 0.5), dark, 0, 34.9, fz - 1.5);       // cross
-
-    // apse rotunda with St Michael
-    const az0 = -36.5;
-    add(new T.CylinderGeometry(10.6, 10.6, 6, 24), shade, 0, 3, az0);
-    add(new T.CylinderGeometry(9.2, 9.2, 30, 24), lime, 0, 15, az0);
-    for (let i = 0; i < 9; i++) {
-      const a = Math.PI / 2 + (i + 0.5) * Math.PI / 9, sx = Math.sin(a), sz = Math.cos(a);
-      add(new T.CylinderGeometry(0.42, 0.42, 21, 10), granite, sx * 9.6, 17, az0 + sz * 9.6, 0, false);
-      const b = a + Math.PI / 18;
-      if (i < 8) add(arch(2.2, 12, 0.3), dark, Math.sin(b) * 9.25, 9.5, az0 + Math.cos(b) * 9.25, b, false);
-      add(arch(1.6, 3, 0.3), dark, Math.sin(b) * 10.65, 0.6, az0 + Math.cos(b) * 10.65, b, false);
-    }
-    add(new T.CylinderGeometry(9.9, 9.9, 1.2, 24), shade, 0, 30.4, az0);
-    add(new T.CylinderGeometry(7.8, 8.4, 3.6, 24), lime, 0, 32.8, az0);
-    add(new T.ConeGeometry(8.6, 6, 24), bronze, 0, 37.6, az0);
-    add(new T.CylinderGeometry(0.9, 1.1, 1.6, 10), bronze, 0, 41.2, az0);
-    add(new T.ConeGeometry(0.75, 3.6, 10), bronze, 0, 43.8, az0, 0, false);                                 // St Michael
-    add(new T.SphereGeometry(0.38, 10, 8), bronze, 0, 45.9, az0, 0, false);
-    add(box(0.15, 2.6, 1.3), bronze, -0.55, 44.8, az0, -0.35, false); add(box(0.15, 2.6, 1.3), bronze, 0.55, 44.8, az0, 0.35, false);
-    add(box(0.12, 4.2, 0.12), dark, 0.75, 45.4, az0, 0, false);
-
-    // the old chapel and its bell tower with the gilded Virgin (north side)
-    const cx = 27, cz = 2;
-    add(box(11, 12, 24), ochre, cx + 1, 6, cz - 13);
-    add(tri(12, 4.5, 24), tile, cx + 1, 12, cz - 13);
-    add(box(7, 30, 7), ochre, cx, 15, cz);
-    add(box(7.6, 0.8, 7.6), shade, cx, 22, cz); add(box(7.8, 0.9, 7.8), shade, cx, 30.4, cz);
-    [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => [-1.2, 1.2].forEach((o) => onFace(arch(1.4, 4.6, 0.3), dark, cx, cz, 3.52, th, 24.6, o)));
-    add(new T.CylinderGeometry(3.3, 3.3, 3.6, 16), ochre, cx, 32.6, cz);
-    add(new T.SphereGeometry(3.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), slate, cx, 34.4, cz);
-    add(new T.CylinderGeometry(0.8, 0.9, 1.8, 10), shade, cx, 38.6, cz);
-    // gilded statue of the Virgin: robe, head, open arms and crown, facing the city
-    const vy = 39.5, goldV = new T.MeshLambertMaterial({ color: 0xE6B547, emissive: 0x3a2600 });
-    add(new T.CylinderGeometry(0.55, 0.65, 0.5, 12), shade, cx, vy + 0.25, cz, 0, false);
-    const robe = new T.LatheGeometry([[0, 0], [0.78, 0], [0.74, 0.35], [0.6, 1.4], [0.44, 2.4], [0.36, 2.85], [0.4, 3.05], [0.2, 3.2], [0, 3.22]].map(([r, y]) => new T.Vector2(r, y)), 16);
-    add(robe, goldV, cx, vy + 0.5, cz, 0, false);
-    add(new T.SphereGeometry(0.3, 14, 10), goldV, cx, vy + 3.95, cz, 0, false);
-    add(new T.ConeGeometry(0.42, 1.0, 14, 1, true), goldV, cx, vy + 3.75, cz + 0.06, 0, false);     // veil
-    [-1, 1].forEach((sd) => { const arm = add(new T.CylinderGeometry(0.09, 0.11, 1.25, 8), goldV, cx + sd * 0.62, vy + 3.0, cz - 0.12, 0, false); arm.rotation.z = sd * 0.95; arm.rotation.x = 0.25; });
-    const crown = add(new T.TorusGeometry(0.32, 0.06, 8, 20), goldV, cx, vy + 4.32, cz, 0, false); crown.rotation.x = Math.PI / 2;
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; add(new T.ConeGeometry(0.06, 0.22, 6), goldV, cx + Math.sin(a) * 0.32, vy + 4.48, cz + Math.cos(a) * 0.32, 0, false); }
-
-    // the four octagonal towers
+    // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
+    const MAT = makeMaterials();
+    const B = new PartBuilder(11);
+    B.group = 'nave'; buildNave(B, MAT);
+    B.group = 'facade'; buildFacade(B, MAT);
+    B.group = 'apse'; buildApse(B, MAT);
+    B.group = 'chapel'; buildChapel(B, MAT);
+    this.towersPos().forEach(([x, z], t) => { B.group = 'tower' + t; buildTower(B, MAT, x, z, this.apothem(t)); });
+    B.build(scene, edgeMat);
+    const bbox = B.bbox.clone();
+    // tower crosses: their own material so they can turn gold when the spire is the chosen gift
     this.crossMats = [];
+    const cg = crossGeo();
     this.towersPos().forEach(([x, z], t) => {
-      const a = this.apothem(t);
-      add(oct(a * 1.16, 10.4), shade, x, 5.2, z);
-      add(oct(a * 1.21, 0.8), lime, x, 10.6, z);
-      add(oct(a, 16.8), lime, x, 19.4, z);
-      add(oct(a * 1.08, 1.1), shade, x, 28.3, z);
-      add(oct(a * 0.93, 4.6), lime, x, 31.1, z);
-      add(oct(a * 0.98, 9.2), lime, x, 38, z);
-      add(oct(a * 1.06, 0.9), shade, x, 43, z);
-      add(oct(a * 0.98, 1.3), lime, x, 44.1, z);
-      for (let f = 0; f < 8; f++) {
-        const th = f * Math.PI / 4, cth = th + Math.PI / 8, rc = a * 1.02 / Math.cos(Math.PI / 8);
-        onFace(new T.CircleGeometry(0.42, 12), dark, x, z, a * 0.93 + 0.03, th, 31.1);
-        [-0.55, 0.55].forEach((o) => onFace(arch(0.72, 5.6, 0.3), dark, x, z, a * 0.98 + 0.02, th, 34.9, o));
-        add(box(0.7, 1.7, 0.7), lime, x + Math.sin(cth) * rc, 45.4, z + Math.cos(cth) * rc, cth);
-      }
-      add(new T.CylinderGeometry(0.22, 1.35, 12.2, 8), bronze, x, 50.9, z);
-      add(new T.SphereGeometry(0.55, 10, 8), bronze, x, 45.4, z, 0, false);
-      const cm = new T.MeshLambertMaterial({ color: 0x2A3644 }); this.crossMats[t] = cm;
-      add(box(0.3, 2.4, 0.3), cm, x, 57.9, z, 0, false); add(box(1.4, 0.3, 0.3), cm, x, 58.4, z, 0, false);
+      const cm = new T.MeshPhongMaterial({ color: 0x2A3644, specular: 0x333333, shininess: 30 }); this.crossMats[t] = cm;
+      const c = new T.Mesh(cg, cm); c.position.set(x, 0, z); c.castShadow = true; scene.add(c);
     });
     // gold shells that light up a spire when it is the chosen gift
+    // (a slightly inflated copy of the bronze spire's profile)
+    const shellG = new T.LatheGeometry(spireProfile().map(([rr, yy]) => new T.Vector2(rr * 1.1 + 0.04, yy)), 16);
     this.spires = this.towersPos().map(([x, z]) => {
-      const o = new T.Mesh(new T.CylinderGeometry(0.42, 1.65, 12.6, 16, 1, true), new T.MeshLambertMaterial({ color: 0xD4A72C, emissive: 0x6b4a00, transparent: true, opacity: 0.92 }));
-      o.position.set(x, 50.9, z); o.visible = false; scene.add(o); return o;
+      const o = new T.Mesh(shellG, new T.MeshLambertMaterial({ color: 0xD4A72C, emissive: 0x6b4a00, transparent: true, opacity: 0.92 }));
+      o.position.set(x, 0, z); o.visible = false; scene.add(o); return o;
     });
+    // sun shadows: one tight orthographic shadow camera around the building, rendered once (the building is static)
+    this.bbox = bbox; this.sunAz = this.sunGoal = this.sunAzFor(this.props.tower || 0); this.fitShadow();
+
     // fundable stones: 4 towers x 8 faces x 5 rows x 3 cols, one instanced mesh laid on the real octagonal shafts
     const n = 4 * 8 * 5 * 3;
     const inst = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), n);
@@ -260,6 +182,7 @@ export class Basilica {
     });
     this.zeroM = new T.Matrix4().makeScale(0, 0, 0);
     inst.setColorAt(0, new T.Color(0xffffff));
+    inst.receiveShadow = true;
     scene.add(inst);
     this.inst = inst; this.meta = meta; this.T = T;
     // --- selection FX: light ray from the sky, glow halo, warm local light ---
@@ -359,8 +282,10 @@ export class Basilica {
       if (this.fxOp < 0.01 && this.fxGoal === 0) { this.beam.visible = this.glow.visible = this.sparks.visible = this.aura.visible = false; this.halo.visible = false; this.mist.forEach((m) => { m.visible = false; }); }
       if (this.halo.visible) { const hs = (this.haloSize || 7) * (0.9 + 0.2 * w); this.halo.scale.set(hs, hs, 1); this.halo.material.opacity = 0.45 * this.fxOp; }
       this.spot.intensity = 9 * this.fxOp * (0.8 + 0.4 * w);
-      this.hemi.intensity = 2.5 * (1 - 0.3 * this.fxOp); this.sun.intensity = 2.3 * (1 - 0.25 * this.fxOp);
+      this.hemi.intensity = this.light.hemi * (1 - 0.3 * this.fxOp); this.sun.intensity = this.light.sun * (1 - 0.25 * this.fxOp);
       const k = 0.1;
+      // ease the sun towards its angle for the chosen tower; the shadow map is only re-rendered while it moves
+      if (Math.abs(this.sunGoal - this.sunAz) > 0.002) { this.sunAz += (this.sunGoal - this.sunAz) * 0.08; this.fitShadow(); }
       this.az += (this.gAz - this.az) * k; this.el += (this.gEl - this.el) * k; this.dist += (this.gDist - this.dist) * k;
       this.tgt.lerp(this.gTgt, k);
       const ce = Math.cos(this.el);
@@ -380,6 +305,28 @@ export class Basilica {
     tick();
     this.setState({ loading: false });
   }
+  // fit the sun's orthographic shadow camera tightly around the building's bounding box
+  // the sun keeps a fixed angle to the default view of the chosen tower (front-right of the camera, 48° high)
+  sunAzFor(t) { const [x, z] = this.towersPos()[t]; return Math.atan2(x, z) + (x < 0 ? -0.15 : 0.15) + 0.7; }
+  fitShadow() {
+    const T = this.T || THREE, sun = this.sun, bbox = this.bbox, c = bbox.getCenter(new T.Vector3());
+    const el = 0.84, dir = new T.Vector3(Math.sin(this.sunAz) * Math.cos(el), Math.sin(el), Math.cos(this.sunAz) * Math.cos(el));
+    sun.target.position.copy(c); sun.position.copy(c).addScaledVector(dir, 200);
+    this.fill.position.set(-dir.x, 0.45, -dir.z);
+    sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+    const view = new T.Matrix4().lookAt(sun.position, c, new T.Vector3(0, 1, 0)).setPosition(sun.position).invert();
+    const lo = new T.Vector3(Infinity, Infinity, Infinity), hi = new T.Vector3(-Infinity, -Infinity, -Infinity), p = new T.Vector3();
+    for (let i = 0; i < 8; i++) {
+      p.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z);
+      // also the point where this corner's shadow reaches the ground, so the depth range covers it
+      [p.clone(), p.clone().addScaledVector(dir, -p.y / dir.y)].forEach((q) => { q.applyMatrix4(view); lo.min(q); hi.max(q); });
+    }
+    const cam = sun.shadow.camera, m = 1;
+    cam.left = lo.x - m; cam.right = hi.x + m; cam.bottom = lo.y - m; cam.top = hi.y + m;
+    cam.near = Math.max(0.5, -hi.z - m); cam.far = -lo.z + m;
+    cam.updateProjectionMatrix();
+    this.r.shadowMap.needsUpdate = true;
+  }
   focus(first) {
     const T = this.T, ov = this.state.overview, compact = !!this.props.compact;
     const tall = this.cam ? this.cam.aspect < 1 : compact;
@@ -388,6 +335,9 @@ export class Basilica {
       const [x, z] = this.towersPos()[this.props.tower || 0];
       this.gTgt = new T.Vector3(x, 27, z); this.gDist = tall ? 135 : 118; this.gEl = 0.14; this.gAz = Math.atan2(x, z) + (x < 0 ? -0.15 : 0.15);
     }
+    this.sunGoal = this.sunAzFor(this.props.tower || 0);
+    while (this.sunGoal - this.sunAz > Math.PI) this.sunGoal -= Math.PI * 2;
+    while (this.sunAz - this.sunGoal > Math.PI) this.sunGoal += Math.PI * 2;
     if (first) { this.dist = 300; this.el = 0.45; this.az = this.gAz + 0.7; this.tgt.set(0, 20, 0); }
   }
   focusSel() {
@@ -395,7 +345,7 @@ export class Basilica {
     const T = this.T, P = this.props, tall = this.cam.aspect < 1;
     const [x, z] = this.towersPos()[P.tower || 0];
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
-    if (P.selSpire) { this.gTgt = new T.Vector3(x, 49, z); this.gDist = tall ? 95 : 75; this.gEl = 0.12; this.gAz = Math.atan2(x, z); return; }
+    if (P.selSpire) { this.gTgt = new T.Vector3(x, 52, z); this.gDist = tall ? 95 : 75; this.gEl = 0.12; this.gAz = Math.atan2(x, z); return; }
     if (P.selRow) { const rr = 'ABCDE'.indexOf(P.selRow); this.gTgt = new T.Vector3(x, this.rowY(rr), z); this.gDist = tall ? 110 : 90; this.gEl = 0.1; this.gAz = Math.atan2(x, z); return; }
     if (P.sel) {
       const k = parseInt(P.sel.slice(1), 10) - 1, f = Math.floor(k / 3), rr = 'ABCDE'.indexOf(P.sel[0]);
@@ -410,7 +360,7 @@ export class Basilica {
     const T = this.T, P = this.props, tw = P.tower || 0;
     const [x, z] = this.towersPos()[tw];
     let base = null, dir = null, rBot = 0.35, rTop = 0.8, gB = 1.1, gT = 2.6, halo = 0, haloPos = null;
-    if (P.selSpire) { base = new T.Vector3(x, 59.2, z); dir = new T.Vector3(0, 1, 0); rBot = 0.6; rTop = 1.1; gB = 1.8; gT = 3.6; halo = 7; haloPos = new T.Vector3(x, 58.3, z); }
+    if (P.selSpire) { base = new T.Vector3(x, TOWER.crossTop + 0.1, z); dir = new T.Vector3(0, 1, 0); rBot = 0.6; rTop = 1.1; gB = 1.8; gT = 3.6; halo = 7; haloPos = new T.Vector3(x, TOWER.crossBar, z); }
     else if (P.selRow) {
       // same thin ray as a single stone, landing on the middle of the row's outward-facing side
       const az = Math.atan2(x, z); let f = Math.round(az / (Math.PI / 4)); f = ((f % 8) + 8) % 8;
@@ -434,7 +384,7 @@ export class Basilica {
     this.sparks.visible = true;
     // aura + mist placement per kind of gift
     const au = this.auraMat.uniforms; const mists = [];
-    if (P.selSpire) { au.uC.value.set(x, 52, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = 14; au.uSize.value = 1; [46, 50, 54, 58].forEach((yy, k) => mists.push([x, yy, z, k === 3 ? 9 : 7])); }
+    if (P.selSpire) { au.uC.value.set(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = 15; au.uSize.value = 1; [49, 53, 57, 61].forEach((yy, k) => mists.push([x, yy, z, k === 3 ? 9 : 7])); }
     else if (P.selRow) { const apo = this.apothem(tw); au.uC.value.set(x, this.rowY('ABCDE'.indexOf(P.selRow)), z); au.uRmin.value = apo + 0.4; au.uRmax.value = apo + 2.2; au.uH.value = 4.5; au.uSize.value = 1.1; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; mists.push([x + Math.sin(a) * (apo + 0.8), this.rowY('ABCDE'.indexOf(P.selRow)), z + Math.cos(a) * (apo + 0.8), 7.5]); } }
     else { au.uC.value.copy(base); au.uRmin.value = 0.2; au.uRmax.value = 2.6; au.uH.value = 5; au.uSize.value = 0.9; const nn = new T.Vector3(dir.x, 0, dir.z).normalize(); mists.push([base.x + nn.x * 1.2, base.y, base.z + nn.z * 1.2, 9]); mists.push([base.x + nn.x * 0.6, base.y + 1.8, base.z + nn.z * 0.6, 6]); }
     this.aura.visible = true;
