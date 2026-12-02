@@ -6,7 +6,7 @@ import * as THREE from 'three';
  *  - At start-up a seamless 256 px limestone texture is generated (colour grain + pores in RGB, the ashlar joint
  *    pattern in alpha) and, on 'high', a matching normal map; both mipmapped and tiled in world space.
  *  - Materials are patched with onBeforeCompile: triplanar projection from the world position (no UVs needed),
- *    world-space noise for warmer / greyer patches, darker rain streaks under ledges, slate rows, bronze patina,
+ *    a faint stone grain (clean, no weathering), slate rows, bronze patina,
  *    granite speckle. Lights, shadows, fog and vertex colours keep working: only the diffuse colour (and on 'high'
  *    the shading normal) is changed.
  *  - Tiers: high = colour + normal + weathering (MeshStandardMaterial); medium = no normal map;
@@ -131,13 +131,10 @@ export function patchMaterial(mat, kind, level, tex, o) {
           tsCol = (tsX.rgb * tsBw.x + tsY.rgb * tsBw.y + tsZ.rgb * tsBw.z) * uGain;
           float tsJ = (tsX.a * tsBw.x + tsZ.a * tsBw.z) / (tsBw.x + tsBw.z + 1e-4);
           tsCol *= mix(1.0, mix(0.87, 1.0, tsJ), uJoints * (1.0 - tsBw.y));
-          // rain / weathering streaks below cornices, sills and pinnacles (vertical faces only)
-          float tsD = 99.0; for (int i = 0; i < ${LEDGES.length}; i++) { float l = uLedge[i] - tsP.y; if (l > 0.0) tsD = min(tsD, l); }
-          float tsS = tsN(vec3(tsP.x * 1.9, tsP.y * 0.07, tsP.z * 1.9)) * 0.7 + tsN(vec3(tsP.x * 5.0, tsP.y * 0.2, tsP.z * 5.0)) * 0.3;
-          tsCol *= 1.0 - smoothstep(0.42, 0.78, tsS) * (exp(-tsD / 2.2) * 0.3 + 0.05) * (1.0 - tsBw.y);
-          tsCol *= mix(vec3(0.95, 0.955, 0.965), vec3(1.025, 1.0, 0.965), tsMac);
+          // clean stone: the generated texture is kept only as a faint grain (no weathering streaks or dirty patches)
+          tsCol = mix(vec3(1.0), tsCol, 0.45);
         #else
-          tsCol *= mix(vec3(0.965, 0.97, 0.975), vec3(1.02, 1.0, 0.975), tsMac);
+          tsCol *= mix(0.99, 1.01, tsMac);
         #endif
       #elif TS_KIND == 1
         float tsU = abs(tsWn.x) > abs(tsWn.z) ? tsP.z : tsP.x, tsR = tsP.y * 2.2, tsRi = floor(tsR);

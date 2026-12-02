@@ -401,7 +401,9 @@ export function buildNave(B, M) {
       // a transom of small arches and a carved rosette in the tympanum; a carved band under the sill
       p(0, 10.7, box(7.8, 1.2, 0.2), M.carve, 0.08, { lo: 0.2 });
       p(0, 11.4, arch(7.2, 14.6, 0.12), M.shade, 0.03, { ao: 0.88 });
-      p(0, 11.4, archFrame(7.2, 14.6, 0.45, 0.35), M.lime, 0.15, { edges: true });
+      p(0, 11.4, archFrame(7.2, 14.6, 0.18, 0.2), M.shade, 0.1);                                        // thin reveal
+      p(0, 22.4, archFrame(7.2, 3.6, 0.85, 0.5), M.lime, 0.25, { edges: true });                          // thick hood arch, stopping at the springing line
+      [-1, 1].forEach((o) => p(o * 4.0, 22.1, box(1.0, 0.6, 0.6), M.carve, 0.3));                           // its carved stops
       p(0, 11.6, box(7.0, 0.4, 0.45), M.shade, 0.18);
       for (let k = -1; k <= 1; k++) p(k * 2.0, 11.8, arch(1.5, 9.4, 0.1), M.dark, 0.08);                 // three lights
       [-1, 1].forEach((k) => { const dx = k * 1.0; p(dx, 11.8 + 4.5, cyl(0.12, 0.12, 9.0, 6), M.lime, 0.2); p(dx, 20.95, box(0.36, 0.3, 0.36), M.shade, 0.2); });
@@ -422,12 +424,21 @@ export function buildNave(B, M) {
   });
   // a small half-round side apse in the middle bay of each side, under a ribbed green half-dome
   [-1, 1].forEach((sd) => {
-    const R = 6.3, H = 9.4, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI;   // measured on the scan
-    const zc = 2.4;
+    // half-round drum (radius from the scan) under a low, flat ribbed half-cone in green copper that stays below the bay window
+    const R = 6.3, H = 6.8, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI, zc = 2.4;
     B.add(new T.CylinderGeometry(R, R, H, 16, 2, false, t0, Math.PI), M.lime, wx, H / 2, zc, 0, { edges: true });
-    B.add(new T.CylinderGeometry(R + 0.35, R + 0.35, 0.5, 16, 1, false, t0, Math.PI), M.shade, wx, H + 0.25, zc);
-    B.add(new T.SphereGeometry(R, 16, 6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, 0, Math.PI / 2), M.bronze, wx, H + 0.5, zc, 0, { lo: 0, s: [1, 0.62, 1] });
-    for (let k = 1; k < 8; k++) { const th = t0 + k * Math.PI / 8; B.add(arch(0.9, 2.4, 0.1), M.dark, wx + Math.sin(th) * (R + 0.02), 5.6, zc + Math.cos(th) * (R + 0.02), th); B.add(cyl(0.1, 0.1, 2.2, 5), M.shade, wx + Math.sin(th + 0.1) * (R + 0.2), 6.7, zc + Math.cos(th + 0.1) * (R + 0.2)); }
+    B.add(new T.CylinderGeometry(R + 0.4, R + 0.4, 0.55, 16, 1, false, t0, Math.PI), M.shade, wx, H + 0.27, zc);
+    B.add(new T.ConeGeometry(R + 0.5, 2.6, 24, 1, true, t0, Math.PI), M.bronze, wx, H + 0.55 + 1.3, zc, 0, { lo: 0 });
+    for (let k = 0; k <= 16; k++) {                                                                // ribs radiating from the wall
+      const th = t0 + k * Math.PI / 16, rm = (R + 0.5) / 2;
+      B.add(box(0.12, 0.16, Math.hypot(R + 0.5, 2.6)), M.bronze, wx + Math.sin(th) * rm, H + 0.6 + 1.3, zc + Math.cos(th) * rm, th, { rx: Math.atan2(2.6, R + 0.5), lo: 0 });
+    }
+    for (let g = 1; g <= 3; g++) {                                                                 // three pairs of arched windows between pilasters
+      const thg = t0 + g * Math.PI / 4;
+      [-0.09, 0.09].forEach((o) => { const th = thg + o; B.add(arch(0.75, 2.6, 0.1), M.dark, wx + Math.sin(th) * (R + 0.02), 2.6, zc + Math.cos(th) * (R + 0.02), th); });
+      B.add(archFrame(2.4, 3.4, 0.2, 0.18), M.shade, wx + Math.sin(thg) * (R + 0.06), 2.3, zc + Math.cos(thg) * (R + 0.06), thg);
+    }
+    for (let g = 0; g <= 4; g++) { const th = t0 + g * Math.PI / 4; B.add(box(0.7, H, 0.3), M.lime, wx + Math.sin(th) * (R + 0.12), H / 2, zc + Math.cos(th) * (R + 0.12), th); }
   });
   // flat-roofed sacristy against the north side, towards the apse
   B.add(box(8.3, 7.5, 16.6), M.lime, -15.8, 3.75, -12.3, 0, { edges: true });
