@@ -597,41 +597,48 @@ export function buildChapel(B, M) {
   B.add(archFrame(2.2, 5.4, 0.3, 0.25), M.shade, gx - GW / 2 - 1.7, 0, fz + 0.1);
   // bell tower: plain lower storeys, a stage of paired arched windows, an oculus, a stage of triple small windows,
   // then an octagonal stage with paired arches and small gables, a bulbous ribbed slate dome and a little lantern
-  B.add(box(9, 30, 9), M.carve, cx, 15, cz, 0, { edges: true });                                          // the tower is dressed stone (photos)
-  [12.8, 21.4, 29.6].forEach((y) => B.add(box(9.6, 0.6, 9.6), M.shade, cx, y, cz));
-  const tdent = (y) => [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => { for (let k = 0; k < 14; k++) B.onFace(box(0.25, 0.45, 0.2), M.shade, cx, cz, 4.6, th, y, -4.2 + (k + 0.5) * 8.4 / 14); });
-  tdent(20.8); tdent(29.0);                                                                                    // bands of small corbels under the cornices
+  // the tower is dressed stone (photos): a slightly tapering lower stage with chamfered corners, then a straight upper stage
+  // lower stage: a square with chamfered corners (half-width hb at the bottom, ht at the top, chamfer c), tapering upwards
+  const chamf = (hb, ht, c, h) => {
+    const sh = new T.Shape([[-hb + c, -hb], [hb - c, -hb], [hb, -hb + c], [hb, hb - c], [hb - c, hb], [-hb + c, hb], [-hb, hb - c], [-hb, -hb + c]].map(([a, b]) => new T.Vector2(a, b)));
+    const g = new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
+    const ps = g.attributes.position; for (let i = 0; i < ps.count; i++) { const k = 1 + (ht / hb - 1) * (ps.getY(i) / h); ps.setX(i, ps.getX(i) * k); ps.setZ(i, ps.getZ(i) * k); }
+    g.computeVertexNormals(); return g;
+  };
+  B.add(chamf(4.75, 4.42, 0.55, 21.4), M.carve, cx, 0, cz, 0, { edges: true });
+  B.add(box(8.6, 8.6, 8.6), M.carve, cx, 21.4 + 4.3, cz, 0, { edges: true });
+  B.add(box(9.6, 0.6, 9.6), M.shade, cx, 12.8, cz); B.add(box(9.3, 0.6, 9.3), M.shade, cx, 21.4, cz); B.add(box(9.2, 0.6, 9.2), M.shade, cx, 29.6, cz);
+  const tdent = (y, h) => [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => { for (let k = 0; k < 14; k++) B.onFace(box(0.25, 0.45, 0.2), M.shade, cx, cz, h + 0.1, th, y, -(h - 0.2) + (k + 0.5) * 2 * (h - 0.2) / 14); });
+  tdent(20.8, 4.45); tdent(29.0, 4.3);                                                                                    // bands of small corbels under the cornices
   [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => {
-    B.onFace(segWin(1.6, 2.2, 0.1), M.dark, cx, cz, 4.52, th, 7.6);                                         // one window low down
-    [-1.45, 1.45].forEach((o) => { B.onFace(arch(1.8, 4.6, 0.2), M.dark, cx, cz, 4.52, th, 14.6, o); B.onFace(archFrame(1.8, 4.6, 0.22, 0.2), M.lime, cx, cz, 4.58, th, 14.6, o); });
-    B.onFace(ring(0.5, 0.78, 12), M.lime, cx, cz, 4.56, th, 22.6); B.onFace(new T.CircleGeometry(0.5, 12), M.dark, cx, cz, 4.53, th, 22.6);
-    [-0.95, 0, 0.95].forEach((o) => { B.onFace(arch(0.65, 2.4, 0.2), M.dark, cx, cz, 4.52, th, 24.6, o); });
-    [-1.42, -0.48, 0.48, 1.42].forEach((o) => B.onFace(cyl(0.1, 0.1, 2.0, 5), M.lime, cx, cz, 4.66, th, 25.6, o));
-    B.onFace(box(9.4, 0.8, 0.22), M.lime, cx, cz, 4.62, th, 30.3);                                          // balustrade on the cornice
-    for (let k = 0; k < 9; k++) B.onFace(box(0.35, 0.45, 0.1), M.dark, cx, cz, 4.74, th, 30.3, -3.8 + k * 0.95);
+    B.onFace(segWin(1.6, 2.2, 0.1), M.dark, cx, cz, 4.63, th, 7.6);                                         // one window low down
+    [-1.45, 1.45].forEach((o) => { B.onFace(arch(1.8, 4.6, 0.2), M.dark, cx, cz, 4.5, th, 14.6, o); B.onFace(archFrame(1.8, 4.6, 0.22, 0.2), M.lime, cx, cz, 4.56, th, 14.6, o); });
+    B.onFace(ring(0.4, 0.62, 12), M.lime, cx, cz, 4.52, th, 19.0); B.onFace(new T.CircleGeometry(0.4, 12), M.dark, cx, cz, 4.5, th, 19.0);
+    [-0.95, 0, 0.95].forEach((o) => { B.onFace(arch(0.65, 2.4, 0.2), M.dark, cx, cz, 4.32, th, 24.6, o); });
+    [-1.42, -0.48, 0.48, 1.42].forEach((o) => B.onFace(cyl(0.1, 0.1, 2.0, 5), M.lime, cx, cz, 4.46, th, 25.6, o));
+    [-1, 1].forEach((sd) => { B.onFace(box(1.7, 0.8, 0.22), M.lime, cx, cz, 4.42, th, 30.3, sd * 3.5); for (let k = 0; k < 2; k++) B.onFace(box(0.35, 0.45, 0.1), M.dark, cx, cz, 4.54, th, 30.3, sd * (3.1 + k * 0.8)); });   // balustrade in the corners
   });
   // octagonal stage set back inside the balustrade: paired open arches on every face under a pointed gable with an oculus and a cross
-  B.add(oct(3.55, 3.8, 2), M.carve, cx, 31.8, cz, 0, { edges: true });
+  B.add(oct(4.25, 3.4, 2), M.carve, cx, 31.6, cz, 0, { edges: true });                                       // as wide as the tower
   for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4, [vx, vz] = [cx + Math.sin(th + Math.PI / 8) * 3.84, cz + Math.cos(th + Math.PI / 8) * 3.84];
-    [-0.42, 0.42].forEach((o) => B.onFace(arch(0.62, 2.5, 0.15), M.dark, cx, cz, 3.57, th, 30.4, o));
-    B.onFace(tri(2.9, 2.6, 0.3), M.carve, cx, cz, 3.55, th, 33.6, 0, { edges: true });
-    B.onFace(ring(0.18, 0.3, 10), M.shade, cx, cz, 3.72, th, 34.4);
-    B.onFace(box(0.12, 0.6, 0.12), M.carve, cx, cz, 3.55, th, 36.45); B.onFace(box(0.4, 0.12, 0.12), M.carve, cx, cz, 3.55, th, 36.5);   // small cross
-    B.add(cyl(0.14, 0.14, 3.8, 5), M.lime, vx, 31.8, vz);                                                    // corner colonnette
+    const th = f * Math.PI / 4, [vx, vz] = [cx + Math.sin(th + Math.PI / 8) * 4.6, cz + Math.cos(th + Math.PI / 8) * 4.6];
+    [-0.5, 0.5].forEach((o) => B.onFace(arch(0.7, 2.4, 0.15), M.dark, cx, cz, 4.27, th, 30.3, o));
+    B.onFace(tri(3.4, 2.5, 0.3), M.carve, cx, cz, 4.22, th, 33.2, 0, { edges: true });
+    B.onFace(ring(0.2, 0.32, 10), M.shade, cx, cz, 4.39, th, 34.0);
+    B.onFace(box(0.12, 0.6, 0.12), M.carve, cx, cz, 4.22, th, 36.0); B.onFace(box(0.4, 0.12, 0.12), M.carve, cx, cz, 4.22, th, 36.05);   // small cross
+    B.add(cyl(0.14, 0.14, 3.4, 5), M.lime, vx, 31.6, vz);                                                     // corner colonnette
   }
   // tall ribbed dome in slate, its eight ribs picked out in a lighter grey
-  const domeP = [[3.2, 0], [3.35, 0.9], [3.1, 2.3], [2.45, 3.7], [1.45, 4.8], [0.75, 5.35], [0.001, 5.5]];
-  B.add(new T.LatheGeometry(domeP.map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8), M.slate, cx, 33.7, cz, Math.PI / 8, { lo: 0 });
-  for (let f = 0; f < 8; f++) { const c = f * Math.PI / 4 + Math.PI / 8; for (let k = 0; k < domeP.length - 2; k++) { const [r0, y0] = domeP[k], [r1, y1] = domeP[k + 1], rr0 = r0 / Math.cos(Math.PI / 8), rr1 = r1 / Math.cos(Math.PI / 8); const L = Math.hypot(rr1 - rr0, y1 - y0); B.add(box(0.16, L, 0.16), M.shade, cx + Math.sin(c) * (rr0 + rr1) / 2, 33.7 + (y0 + y1) / 2, cz + Math.cos(c) * (rr0 + rr1) / 2, c, { rx: Math.atan2(rr1 - rr0, y1 - y0), lo: 0 }); } }
+  const domeP = [[4.0, 0], [4.15, 1.2], [3.95, 3.2], [3.3, 5.2], [2.3, 6.8], [1.2, 7.9], [0.6, 8.4], [0.001, 8.6]];   // elongated bell shape (photos)
+  B.add(new T.LatheGeometry(domeP.map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8), M.slate, cx, 33.3, cz, Math.PI / 8, { lo: 0 });
+  for (let f = 0; f < 8; f++) { const c = f * Math.PI / 4 + Math.PI / 8; for (let k = 0; k < domeP.length - 2; k++) { const [r0, y0] = domeP[k], [r1, y1] = domeP[k + 1], rr0 = r0 / Math.cos(Math.PI / 8), rr1 = r1 / Math.cos(Math.PI / 8); const L = Math.hypot(rr1 - rr0, y1 - y0); B.add(box(0.16, L, 0.16), M.shade, cx + Math.sin(c) * (rr0 + rr1) / 2, 33.3 + (y0 + y1) / 2, cz + Math.cos(c) * (rr0 + rr1) / 2, c, { rx: Math.atan2(rr1 - rr0, y1 - y0), lo: 0 }); } }
   // little arcaded lantern and the pedestal of the statue
-  B.add(oct(0.85, 1.4), M.carve, cx, 39.4, cz);
-  for (let f = 0; f < 8; f++) B.onFace(arch(0.35, 0.9, 0.1), M.dark, cx, cz, 0.86, f * Math.PI / 4, 38.95);
-  B.add(new T.ConeGeometry(1.0, 0.5, 8), M.slate, cx, 40.35, cz, Math.PI / 8);
-  B.add(cyl(0.95, 1.05, 1.1, 10), M.shade, cx, 41.15, cz);                                                   // pedestal
+  B.add(oct(0.8, 1.0), M.carve, cx, 42.2, cz);
+  for (let f = 0; f < 8; f++) B.onFace(arch(0.32, 0.7, 0.1), M.dark, cx, cz, 0.81, f * Math.PI / 4, 41.8);
+  B.add(cyl(0.95, 1.05, 0.6, 10), M.shade, cx, 43.0, cz);                                                    // pedestal
   // gilded statue of the Virgin (about 8 m with her crown), standing, facing the city (−z): a long robe falling
   // straight, a veil, a crown, her forearms held forward with open hands
-  const vy = 41.7, g = M.gold, V = (geo, x, y, z, o) => B.add(geo, g, cx + x, vy + y, cz + z, 0, Object.assign({ lo: 0 }, o));
+  const vy = 43.3, g = M.gold, V = (geo, x, y, z, o) => B.add(geo, g, cx + x, vy + y, cz + z, 0, Object.assign({ lo: 0 }, o));
   B.add(cyl(1.15, 1.25, 0.4, 12), M.shade, cx, vy + 0.2, cz);                                       // base
   const robe = new T.LatheGeometry([[0.001, 0], [1.2, 0], [1.16, 0.4], [1.1, 1.5], [1.0, 2.8], [0.9, 3.9], [0.8, 4.6], [0.76, 5.1], [0.58, 5.45], [0.24, 5.65], [0.001, 5.7]].map(([r, y]) => new T.Vector2(r, y)), 14);
   V(robe, 0, 0.4, 0, { s: [1, 1, 0.78] });
