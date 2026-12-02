@@ -549,11 +549,10 @@ export function buildChapel(B, M) {
   for (let k = 0; k <= 5; k++) B.add(box(0.5, 12.5, 0.9), M.lime, ex + 0.2, 6.25, bz0 + k * bl / 5);        // pilaster strips
   for (let k = 0; k < 5; k++) {
     const wz = bz0 + (k + 0.5) * bl / 5;
-    B.add(box(0.1, 2.6, 1.7), M.dark, ex + 0.04, 9.2, wz);                                                    // upper windows
-    B.add(box(0.2, 0.25, 2.1), M.lime, ex + 0.1, 7.75, wz);
+    B.onFace(arch(1.7, 2.9, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 7.8);                                  // arched windows
+    B.onFace(archFrame(1.7, 2.9, 0.18, 0.15), M.lime, 26.5, wz, 7.07, Math.PI / 2, 7.8);
     if (k === 2) { B.onFace(arch(1.8, 3.2, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 0); B.onFace(archFrame(1.8, 3.2, 0.25, 0.2), M.lime, 26.5, wz, 7.06, Math.PI / 2, 0); }   // arched door
   }
-  B.add(box(0.3, 0.3, bl), M.lime, ex + 0.15, 6.0, bm);                                                       // string course
   // hipped pavilion at the far end, towards the apse
   const pz0 = -33.0, pz1 = bz0, pl = pz1 - pz0, pm = (pz0 + pz1) / 2;
   B.add(box(14.6, 15, pl), M.ochre, 26.8, 7.5, pm, 0, { edges: true });

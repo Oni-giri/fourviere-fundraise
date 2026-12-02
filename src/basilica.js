@@ -125,7 +125,7 @@ export class Basilica {
     B.group = 'apse'; buildApse(B, MAT);
     B.group = 'chapel'; buildChapel(B, MAT);
     this.towersPos().forEach(([x, z], t) => { B.group = 'tower' + t; buildTower(B, MAT, x, z, this.apothem(t)); });
-    B.build(scene, edgeMat, q.mergeAll);
+    this.solid = B.build(scene, edgeMat, q.mergeAll).filter((m) => m.isMesh);   // kept to aim the light ray clear of the building
     const bbox = B.bbox.clone();
     // tower crosses: their own material so they can turn gold when the spire is the chosen gift
     this.crossMats = [];
@@ -472,6 +472,20 @@ export class Basilica {
       this.gAz = a;
     }
   }
+  // direction of the light ray for a stone at p with face normal n: the first candidate (tilted 40°…12° from vertical,
+  // turned up to ±75° around the normal) whose first 70 m do not cross the building; vertical as a last resort
+  clearDir(p, n) {
+    const T = this.T, rc = this.rc || (this.rc = new T.Raycaster()), d = new T.Vector3(), o = new T.Vector3();
+    const az0 = Math.atan2(n.x, n.z);
+    for (const tilt of [0.7, 0.55, 0.4, 0.28, 0.2]) {
+      for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.3, -1.3]) {
+        const a = az0 + da; d.set(Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt));
+        o.copy(p).addScaledVector(d, 0.6); rc.set(o, d); rc.far = 70;
+        if (!rc.intersectObjects(this.solid, false).length) return d.clone();
+      }
+    }
+    return new T.Vector3(0, 1, 0);
+  }
   placeFx() {
     const T = this.T, P = this.props, tw = P.tower || 0;
     const [x, z] = this.towersPos()[tw];
@@ -481,11 +495,11 @@ export class Basilica {
       // same thin ray as a single stone, landing on the middle of the row's outward-facing side
       const az = Math.atan2(x, z); let f = Math.round(az / (Math.PI / 4)); f = ((f % 8) + 8) % 8;
       const m = this.meta.find((q) => q.t === tw && q.id === P.selRow + (f * 3 + 2));
-      if (m) { const n = new T.Vector3(m.n[0], 0, m.n[1]); base = new T.Vector3(m.p[0], m.p[1], m.p[2]).addScaledVector(n, 0.4); dir = n.clone().multiplyScalar(0.85).add(new T.Vector3(0, 1, 0)).normalize(); halo = 3.2; haloPos = base.clone().addScaledVector(n, 0.8); }
+      if (m) { const n = new T.Vector3(m.n[0], 0, m.n[1]); base = new T.Vector3(m.p[0], m.p[1], m.p[2]).addScaledVector(n, 0.4); dir = this.clearDir(base, n); halo = 3.2; haloPos = base.clone().addScaledVector(n, 0.8); }
     }
     else if (P.sel) {
       const m = this.meta.find((q) => q.t === tw && q.id === P.sel);
-      if (m) { const n = new T.Vector3(m.n[0], 0, m.n[1]); base = new T.Vector3(m.p[0], m.p[1], m.p[2]).addScaledVector(n, 0.4); dir = n.clone().multiplyScalar(0.85).add(new T.Vector3(0, 1, 0)).normalize(); halo = 3.2; haloPos = base.clone().addScaledVector(n, 0.8); }
+      if (m) { const n = new T.Vector3(m.n[0], 0, m.n[1]); base = new T.Vector3(m.p[0], m.p[1], m.p[2]).addScaledVector(n, 0.4); dir = this.clearDir(base, n); halo = 3.2; haloPos = base.clone().addScaledVector(n, 0.8); }
     }
     if (!base) { this.fxGoal = 0; return; }
     const H = 80;
