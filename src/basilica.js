@@ -16,7 +16,7 @@ import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildAp
 export class Basilica {
   constructor(canvas, opts = {}) {
     this.props = { tower: 0, sel: null, selRow: null, selSpire: false, focusKey: 0, mine: {}, compact: !!opts.compact };
-    this.state = { overview: false, loading: true };
+    this.state = { overview: false, loading: true, night: false };
     this.onState = opts.onState || null;
     this.init(canvas);
   }
@@ -27,6 +27,8 @@ export class Basilica {
   zoomIn() { this.zoom(0.8); }
   zoomOut() { this.zoom(1.25); }
   toggleOverview() { this.setState({ overview: !this.state.overview }); this.sync(); }
+  // night mode: the basilica lit up as for the 8 December illuminations (smooth ~1 s transition)
+  toggleNight() { this.setState({ night: !this.state.night }); this.nightGoal = this.state.night ? 1 : 0; this.nightTs = 0; this.invalidate(); }
   recenter() {
     const go = () => { const P = this.props; if (P.sel || P.selRow || P.selSpire) this.focusSel(); else this.focus(); };
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
@@ -88,11 +90,13 @@ export class Basilica {
     const scene = new T.Scene(); this.scene = scene;
     const cam = new T.PerspectiveCamera(35, 1, 1, 2000);
     this.cam = cam;
-    scene.fog = new T.Fog(0xF7F9FC, 260, 520); this.fogRef = scene.fog;
-    // light: cool sky / warm ground bounce, a warm sun from the front-right casting shadows, a faint back fill
-    this.light = { hemi: 1.6, sun: 3.4 };
-    const hemi = new T.HemisphereLight(0xE2EAF7, 0xEAE3D6, this.light.hemi); scene.add(hemi); this.hemi = hemi;
-    const sun = new T.DirectionalLight(0xFFF0DC, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
+    scene.fog = new T.Fog(0xF4E9DC, 280, 760); this.fogRef = scene.fog;
+    // light: golden hour by default (cool sky / warm ground bounce, a warm low sun from the front-right casting shadows,
+    // a faint back fill). Night mode (see applyNight) turns the sun into warm floodlights from below.
+    this.light = { hemi: 1.4, sun: 3.6 };
+    const hemi = new T.HemisphereLight(0xD6DFEE, 0xEDE0CC, this.light.hemi); scene.add(hemi); this.hemi = hemi;
+    const sun = new T.DirectionalLight(0xFFDBAD, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
+    this.sunEl = 0.62; this.nightK = 0; this.nightGoal = 0;
     sun.castShadow = this.shadowSize > 0;
     const sm = this.shadowSize || 512;
     sun.shadow.mapSize.set(sm, sm);
@@ -101,10 +105,10 @@ export class Basilica {
     // --- procedural basilica, proportions measured from a reference scan (1 unit ≈ 1 m) ---
     const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.1 });
     // --- scenery: sky, hilltop, esplanade, belvedere terrace, lamps, trees, contact shadow (src/scenery.js) ---
-    this.skyMat = buildScenery(scene, q).skyMat;
+    const scen = buildScenery(scene, q); this.skyMat = scen.skyMat; this.scenNight = scen.setNight;
 
     // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
-    const MAT = makeMaterials();
+    const MAT = makeMaterials(); this.MAT = MAT;
     const B = new PartBuilder(11);
     B.group = 'nave'; buildNave(B, MAT);
     B.group = 'facade'; buildFacade(B, MAT);
@@ -195,7 +199,9 @@ export class Basilica {
     this.aura = new T.Points(ag, this.auraMat); this.aura.frustumCulled = false; this.auraGeo = ag; this.setSparkCounts(); this.aura.visible = false; scene.add(this.aura);
     // mist: a soft fog of holy light around the highlighted part
     this.mist = []; for (let i = 0; i < q.mist; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: this.halo.material.map, color: 0xfff4dc, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); m.visible = false; scene.add(m); this.mist.push(m); }
-    this.bgA = new T.Color(0xF7F9FC); this.bgB = new T.Color(0xD5DDE8);
+    // fog colours [day, night]: A at rest, B while the selection FX dims the scene
+    this.fogA = [new T.Color(0xF4E9DC), new T.Color(0x111B31)]; this.fogB = [new T.Color(0xD6D6D8), new T.Color(0x0A1122)];
+    this.bgA = this.fogA[0].clone(); this.bgB = this.fogB[0].clone();
     this.spot = new T.PointLight(0xfff0d0, 0, 12, 1.5); scene.add(this.spot);
     this.fxOp = 0; this.fxGoal = 0;
     // camera state
@@ -251,14 +257,23 @@ export class Basilica {
       const tNow = now / 1000 * (calm ? 0.35 : 1);
       [this.coreMat, this.glowMat, this.sparkMat, this.auraMat].forEach((mm) => { mm.uniforms.uOp.value = this.fxOp; mm.uniforms.uTime.value = tNow; });
       this.mist.forEach((m, i) => { if (m.visible) { m.material.opacity = this.fxOp * (0.16 + 0.07 * Math.sin(tNow * 1.3 + i * 1.7)); const k = m.userData.s * (0.95 + 0.08 * Math.sin(tNow * 0.9 + i)); m.scale.set(k, k, 1); } });
-      this.skyMat.uniforms.uDim.value = this.fxOp; this.fogRef.color.copy(this.bgA).lerp(this.bgB, 0.55 * this.fxOp);
+      this.skyMat.uniforms.uDim.value = this.fxOp * (1 - this.nightK); this.fogRef.color.copy(this.bgA).lerp(this.bgB, 0.55 * this.fxOp);
       if (this.fxOp < 0.01 && this.fxGoal === 0) { this.fxOp = 0; this.beam.visible = this.glow.visible = this.sparks.visible = this.aura.visible = false; this.halo.visible = false; this.mist.forEach((m) => { m.visible = false; }); }
       if (this.halo.visible) { const hs = (this.haloSize || 7) * (0.9 + 0.2 * w); this.halo.scale.set(hs, hs, 1); this.halo.material.opacity = 0.45 * this.fxOp; }
       this.spot.intensity = 9 * this.fxOp * (0.8 + 0.4 * w);
-      this.hemi.intensity = this.light.hemi * (1 - 0.3 * this.fxOp); this.sun.intensity = this.light.sun * (1 - 0.25 * this.fxOp);
+      const dimK = 1 - this.nightK * 0.6;
+      this.hemi.intensity = this.light.hemi * (1 - 0.3 * this.fxOp * dimK); this.sun.intensity = this.light.sun * (1 - 0.25 * this.fxOp * dimK);
       const k = calm ? 1 : 0.1;
-      // ease the sun towards its angle for the chosen tower; the shadow map is only re-rendered while it moves
+      // day ↔ night: about one second, linear in time, eased when applied
       let moving = false;
+      if (this.nightK !== this.nightGoal) {
+        const dt = this.nightTs ? Math.min(100, now - this.nightTs) : 16; this.nightTs = now;
+        const st = calm ? 1 : dt / 1000;
+        this.nightK = this.nightGoal > this.nightK ? Math.min(this.nightGoal, this.nightK + st) : Math.max(this.nightGoal, this.nightK - st);
+        this.applyNight(); moving = true;
+        if (this.nightK === this.nightGoal) this.nightTs = 0;
+      }
+      // ease the sun towards its angle for the chosen tower; the shadow map is only re-rendered while it moves
       if (Math.abs(this.sunGoal - this.sunAz) > 0.002) { this.sunAz += (this.sunGoal - this.sunAz) * (calm ? 1 : 0.08); this.fitShadow(); moving = true; }
       this.az += (this.gAz - this.az) * k; this.el += (this.gEl - this.el) * k; this.dist += (this.gDist - this.dist) * k;
       this.tgt.lerp(this.gTgt, k);
@@ -285,21 +300,41 @@ export class Basilica {
     tick(performance.now());
     this.setState({ loading: false });
   }
+  // blend every light / colour between golden hour (0) and night (1)
+  applyNight() {
+    const T = this.T, e = this.nightK * this.nightK * (3 - 2 * this.nightK), L = (a, b) => a + (b - a) * e, C = this.nightCols || (this.nightCols = {
+      hemiS: [new T.Color(0xD6DFEE), new T.Color(0x243457)], hemiG: [new T.Color(0xEDE0CC), new T.Color(0x6E5E4C)],
+      sun: [new T.Color(0xFFDBAD), new T.Color(0xFFD9AE)], fill: [new T.Color(0xDCE6FF), new T.Color(0x5A6E9E)],
+      glow: [new T.Color(0x000000), new T.Color(0x9C6A2C)], gold: [new T.Color(0x3a2600), new T.Color(0x8a5a10)],
+    });
+    const mix = (c, k, o) => o.copy(C[k][0]).lerp(C[k][1], e);
+    mix(null, 'hemiS', this.hemi.color); mix(null, 'hemiG', this.hemi.groundColor); mix(null, 'sun', this.sun.color); mix(null, 'fill', this.fill.color);
+    this.light.hemi = L(1.4, 0.8); this.light.sun = L(3.6, 2.7); this.fill.intensity = L(0.5, 0.35);
+    // the sun sinks below the horizon and becomes floodlights shining up the walls from the ground
+    this.sunEl = L(0.62, -0.32); this.fitShadow();
+    mix(null, 'glow', this.MAT.dark.emissive); mix(null, 'gold', this.MAT.gold.emissive);
+    this.bgA.copy(this.fogA[0]).lerp(this.fogA[1], e); this.bgB.copy(this.fogB[0]).lerp(this.fogB[1], e);
+    this.fogRef.near = L(280, 320); this.fogRef.far = L(760, 900);
+    this.scenNight(e);
+  }
   // fit the sun's orthographic shadow camera tightly around the building's bounding box
   // the sun keeps a fixed angle to the default view of the chosen tower (front-right of the camera, 48° high)
   sunAzFor(t) { const [x, z] = this.towersPos()[t]; return Math.atan2(x, z) + (x < 0 ? -0.15 : 0.15) + 0.7; }
   fitShadow() {
     const T = this.T || THREE, sun = this.sun, bbox = this.bbox, c = bbox.getCenter(new T.Vector3());
-    const el = 0.84, dir = new T.Vector3(Math.sin(this.sunAz) * Math.cos(el), Math.sin(el), Math.cos(this.sunAz) * Math.cos(el));
+    const el = this.sunEl, dir = new T.Vector3(Math.sin(this.sunAz) * Math.cos(el), Math.sin(el), Math.cos(this.sunAz) * Math.cos(el));
     sun.target.position.copy(c); sun.position.copy(c).addScaledVector(dir, 200);
     this.fill.position.set(-dir.x, 0.45, -dir.z);
+    if (this.skyMat) this.skyMat.uniforms.uSun.value.set(dir.x, Math.max(0.05, dir.y * 0.5), dir.z).normalize();
     sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
     const view = new T.Matrix4().lookAt(sun.position, c, new T.Vector3(0, 1, 0)).setPosition(sun.position).invert();
     const lo = new T.Vector3(Infinity, Infinity, Infinity), hi = new T.Vector3(-Infinity, -Infinity, -Infinity), p = new T.Vector3();
     for (let i = 0; i < 8; i++) {
       p.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z);
       // also the point where this corner's shadow reaches the ground, so the depth range covers it
-      [p.clone(), p.clone().addScaledVector(dir, -p.y / dir.y)].forEach((q) => { q.applyMatrix4(view); lo.min(q); hi.max(q); });
+      // (light from below at night: no ground shadow; grazing light: the shadow length is capped to keep the map sharp)
+      const pts = [p.clone()]; if (dir.y > 0.12) pts.push(p.clone().addScaledVector(dir, -Math.min(p.y / dir.y, 70)));
+      pts.forEach((q) => { q.applyMatrix4(view); lo.min(q); hi.max(q); });
     }
     const cam = sun.shadow.camera, m = 1;
     cam.left = lo.x - m; cam.right = hi.x + m; cam.bottom = lo.y - m; cam.top = hi.y + m;
