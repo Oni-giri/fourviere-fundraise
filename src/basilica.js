@@ -461,7 +461,7 @@ export class Basilica {
     const T = this.T, P = this.props, tall = this.cam.aspect < 1;
     const [x, z] = this.towersPos()[P.tower || 0];
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
-    if (P.selSpire) { this.gTgt = new T.Vector3(x, 52, z); this.gDist = tall ? 95 : 75; this.gEl = 0.12; this.gAz = Math.atan2(x, z); return; }
+    if (P.selSpire) { this.gTgt = new T.Vector3(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); this.gDist = tall ? 95 : 75; this.gEl = 0.12; this.gAz = Math.atan2(x, z); return; }
     if (P.selRow) { const rr = 'ABCDE'.indexOf(P.selRow); this.gTgt = new T.Vector3(x, this.rowY(rr), z); this.gDist = tall ? 110 : 90; this.gEl = 0.1; this.gAz = Math.atan2(x, z); return; }
     if (P.sel) {
       const k = parseInt(P.sel.slice(1), 10) - 1, f = Math.floor(k / 3), rr = 'ABCDE'.indexOf(P.sel[0]);
@@ -500,7 +500,7 @@ export class Basilica {
     this.sparks.visible = true;
     // aura + mist placement per kind of gift
     const au = this.auraMat.uniforms; const mists = [];
-    if (P.selSpire) { au.uC.value.set(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = 15; au.uSize.value = 1; [49, 53, 57, 61].forEach((yy, k) => mists.push([x, yy, z, k === 3 ? 9 : 7])); }
+    if (P.selSpire) { au.uC.value.set(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = TOWER.crossTop - TOWER.spireBot + 3; au.uSize.value = 1; [0, 1, 2, 3].forEach((k) => mists.push([x, TOWER.spireBot + 1 + k * (TOWER.crossTop - TOWER.spireBot) / 3, z, k === 3 ? 9 : 7])); }
     else if (P.selRow) { const apo = this.apothem(tw); au.uC.value.set(x, this.rowY('ABCDE'.indexOf(P.selRow)), z); au.uRmin.value = apo + 0.4; au.uRmax.value = apo + 2.2; au.uH.value = 4.5; au.uSize.value = 1.1; const ms = 8 / this.mist.length; for (let k = 0; k < 8; k += ms) { const a = k * Math.PI / 4; mists.push([x + Math.sin(a) * (apo + 0.8), this.rowY('ABCDE'.indexOf(P.selRow)), z + Math.cos(a) * (apo + 0.8), 7.5 * Math.sqrt(ms)]); } }
     else { au.uC.value.copy(base); au.uRmin.value = 0.2; au.uRmax.value = 2.6; au.uH.value = 5; au.uSize.value = 0.9; const nn = new T.Vector3(dir.x, 0, dir.z).normalize(); mists.push([base.x + nn.x * 1.2, base.y, base.z + nn.z * 1.2, 9]); mists.push([base.x + nn.x * 0.6, base.y + 1.8, base.z + nn.z * 0.6, 6]); }
     this.aura.visible = true;

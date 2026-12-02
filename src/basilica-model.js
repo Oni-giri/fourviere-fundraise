@@ -16,13 +16,13 @@ import { patchMaterial } from './stone-shading.js';
 export const TOWER = {
   baseTop: 11.6,      // top of the wide lower stage
   shaftTop: 26.3,     // plain octagonal shaft (fundable stone rows A–E sit on 12.35 … 26.0)
-  belfryBot: 33.75,
-  belfryTop: 43.35,
-  crownTop: 45.7,     // parapet of the crown of pinnacles
-  spireBot: 47.9,
-  spireTop: 60.0,
-  crossBar: 61.7,
-  crossTop: 62.6,
+  belfryBot: 32.6,
+  belfryTop: 44.0,
+  crownTop: 47.4,     // top of the crenellated crown
+  spireBot: 46.7,
+  spireTop: 54.6,
+  crossBar: 56.6,
+  crossTop: 57.9,
 };
 
 /* ---------- geometry helpers (all centred like three.js primitives unless noted) ---------- */
@@ -177,49 +177,46 @@ export function buildTower(B, M, x, z, a) {
   // corniche above row A
   B.add(oct(a * 1.06, 0.45), M.shade, x, 26.52, z);
   B.add(oct(a * 1.12, 0.5), M.shade, x, 27.0, z, 0, { edges: true });
-  // upper shaft with an oculus on every face, corner pilasters
-  B.add(oct(a * 0.97, 6.0, 2), M.lime, x, 30.25, z, 0, { lo: 0.18 });
+  // upper shaft: plain
+  B.add(oct(a * 0.97, 31.1 - 27.25, 2), M.lime, x, (31.1 + 27.25) / 2, z, 0, { lo: 0.18 });
+  // corbel band under the belfry: a row of small blind arches on corbels, then a projecting moulding
+  const corbels = (ap, y, n, w, h) => { const fw = 2 * ap * Math.tan(Math.PI / 8); for (let f = 0; f < 8; f++) for (let k = 0; k < n; k++) B.onFace(box(w, h, 0.32), M.shade, x, z, ap + 0.12, f * Math.PI / 4, y, (k - (n - 1) / 2) * fw / n); };
+  B.add(oct(a * 1.0, 1.0), M.lime, x, 31.6, z);
+  corbels(a * 1.0, 31.55, 4, 0.22, 0.75);
+  B.add(oct(a * 1.08, 0.5), M.shade, x, 32.35, z, 0, { edges: true });
+  // belfry: tall, with a round column on every corner; one tall louvred opening per face with its own colonnettes
+  // and arch, a pierced balustrade at the sill
+  const ab = a * 0.92, hb = TOWER.belfryTop - TOWER.belfryBot, fw = 2 * ab * Math.tan(Math.PI / 8);
+  B.add(oct(ab, hb, 3), M.lime, x, TOWER.belfryBot + hb / 2, z, 0, { edges: true, lo: 0.2 });
   for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4, [vx, vz, c] = vtx(a * 0.97, f);
-    B.add(box(0.55, 6.0, 0.55), M.lime, vx, 30.25, vz, c, { lo: 0.15 });
-    B.onFace(ring(0.42, 0.62), M.shade, x, z, a * 0.97 + 0.03, th, 30.6);
-    B.onFace(new T.CircleGeometry(0.42, 10), M.dark, x, z, a * 0.97 + 0.02, th, 30.6);
+    const th = f * Math.PI / 4, [vx, vz] = vtx(ab, f), ow = Math.min(1.5, fw * 0.5);
+    B.add(cyl(0.34, 0.34, hb - 0.6, 8), M.lime, vx, TOWER.belfryBot + 0.3 + (hb - 0.6) / 2, vz, 0, { lo: 0.12 });   // corner column
+    B.add(cyl(0.46, 0.34, 0.45, 8), M.shade, vx, TOWER.belfryTop - 0.4, vz);                                       // its capital
+    B.add(cyl(0.44, 0.44, 0.35, 8), M.shade, vx, TOWER.belfryBot + 0.2, vz);                                       // and base
+    B.onFace(arch(ow, 8.0, 0.2), M.dark, x, z, ab + 0.01, th, 34.6);
+    for (let k = 0; k < 7; k++) B.onFace(box(ow - 0.05, 0.08, 0.12), M.shade, x, z, ab + 0.05, th, 35.2 + k * 0.85);  // louvres
+    B.onFace(archFrame(ow, 8.0, 0.26, 0.3), M.lime, x, z, ab + 0.14, th, 34.6, 0, { edges: true });
+    [-1, 1].forEach((o) => B.onFace(cyl(0.11, 0.11, 5.4, 6), M.shade, x, z, ab + 0.2, th, 34.6 + 2.7, o * (ow / 2 + 0.2)));   // colonnettes
+    B.onFace(archFrame(fw - 0.5, 9.6, 0.22, 0.2), M.shade, x, z, ab + 0.08, th, 33.4);      // outer arch, face wide
+    B.onFace(box(ow + 0.5, 1.0, 0.3), M.carve, x, z, ab + 0.12, th, 34.1);                  // pierced balustrade
   }
-  B.add(oct(a * 1.04, 0.5), M.shade, x, 33.5, z, 0, { edges: true });
-  // belfry: one tall round-headed opening per face (louvred), set in a deep arched frame between colonnettes,
-  // a small pierced balustrade at its sill, angle buttresses on the corners
-  const ab = a * 0.95, hb = TOWER.belfryTop - TOWER.belfryBot;
-  B.add(oct(ab, hb, 2), M.lime, x, TOWER.belfryBot + hb / 2, z, 0, { edges: true, lo: 0.2 });
+  // crown: arched frieze, a ring of corbels and the crenellated parapet, flaring out over the belfry
+  B.add(oct(a * 0.98, 0.5), M.shade, x, 44.25, z, 0, { edges: true });
+  corbels(a * 0.98, 44.85, 5, 0.2, 0.7);
+  B.add(oct(a * 1.0, 0.7), M.lime, x, 44.85, z);
+  B.add(oct(a * 1.1, 0.45), M.shade, x, 45.45, z, 0, { edges: true });
+  B.add(oct(a * 1.08, 1.05), M.lime, x, 46.15, z, 0, { lo: 0.2 });
+  const cw = 2 * a * 1.08 * Math.tan(Math.PI / 8);
   for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4, [vx, vz, c] = vtx(ab, f);
-    B.onFace(arch(1.25, 7.0, 0.2), M.dark, x, z, ab + 0.01, th, 35.0);
-    for (let k = 0; k < 6; k++) B.onFace(box(1.2, 0.08, 0.1), M.shade, x, z, ab + 0.04, th, 35.6 + k * 0.85);   // louvres
-    B.onFace(archFrame(1.25, 7.0, 0.3, 0.35), M.lime, x, z, ab + 0.12, th, 35.0, 0, { edges: true });
-    [-1, 1].forEach((o) => B.onFace(cyl(0.13, 0.13, 6.4, 6), M.shade, x, z, ab + 0.2, th, 38.1, o * 0.98));   // colonnettes
-    B.onFace(box(1.9, 0.9, 0.3), M.carve, x, z, ab + 0.1, th, 34.4);                           // pierced balustrade
-    B.onFace(tri(1.1, 0.7, 0.2), M.lime, x, z, ab + 0.18, th, 34.85);                          // its small gable
-    B.add(box(0.62, hb, 0.62), M.lime, vx, TOWER.belfryBot + hb / 2, vz, c, { lo: 0.15 });     // angle buttress
+    const th = f * Math.PI / 4, [vx, vz, c] = vtx(a * 1.08, f);
+    for (let k = 0; k < 3; k++) B.onFace(box(cw / 6, 0.75, 0.42), M.lime, x, z, a * 1.08 - 0.21, th, 47.05, (k - 1) * cw / 3);   // merlons
+    B.add(box(0.6, 1.0, 0.6), M.lime, vx, 47.15, vz, c);                                                                       // corner merlon
   }
-  // corbel table and the crown: parapet ringed with pinnacle turrets
-  B.add(oct(a * 1.0, 0.35), M.shade, x, 43.52, z);
-  B.add(oct(a * 1.1, 0.6), M.shade, x, 44.0, z, 0, { edges: true });
-  B.add(oct(a * 1.06, 1.4), M.lime, x, 45.0, z, 0, { lo: 0.25 });
-  for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4, [vx, vz] = vtx(a * 1.1, f);
-    B.add(cyl(0.42, 0.42, 2.4, 6), M.lime, vx, 45.5, vz);                        // corner turret
-    B.add(cyl(0.5, 0.5, 0.25, 6), M.shade, vx, 46.8, vz);
-    B.add(new T.ConeGeometry(0.46, 1.5, 6), M.lime, vx, 47.65, vz);             // its pinnacle
-    B.onFace(new T.ConeGeometry(0.16, 1.1, 4), M.lime, x, z, a * 1.06 - 0.12, th, 46.25);   // small mid-face pinnacle
-    [-0.75, 0.75].forEach((o) => B.onFace(new T.ConeGeometry(0.1, 0.7, 4), M.lime, x, z, a * 1.06 - 0.12, th, 46.05, o));
-  }
-  // lantern drum and bronze spire with its cross
-  B.add(oct(a * 0.52, 2.2), M.lime, x, 46.8, z);
-  B.add(cyl(1.0, 1.35, 0.6, 8), M.bronze, x, 48.2, z);
-  B.add(cyl(0.6, 0.95, 1.6, 8), M.bronze, x, 49.3, z);
-  B.add(new T.SphereGeometry(0.55, 8, 6), M.bronze, x, 50.3, z);
-  B.add(cyl(0.06, 0.6, TOWER.spireTop - 50.6, 8), M.bronze, x, (TOWER.spireTop + 50.6) / 2, z);
-  for (let k = 0; k < 4; k++) B.add(new T.ConeGeometry(0.12, 0.9, 4), M.bronze, x + Math.sin(k * Math.PI / 2 + 0.4) * 0.5, 52.2 + k * 1.8, z + Math.cos(k * Math.PI / 2 + 0.4) * 0.5);   // crockets
-  B.add(new T.SphereGeometry(0.22, 6, 4), M.bronze, x, TOWER.spireTop, z);
+  // low bronze roof inside the crown and the slender needle spire with its cross
+  B.add(new T.ConeGeometry(a * 0.62, 2.0, 8), M.bronze, x, TOWER.spireBot + 1.0, z, Math.PI / 8);
+  B.add(cyl(0.38, 0.5, 0.5, 8), M.bronze, x, TOWER.spireBot + 2.1, z);
+  B.add(cyl(0.05, 0.36, TOWER.spireTop - TOWER.spireBot - 2.3, 8), M.bronze, x, (TOWER.spireTop + TOWER.spireBot + 2.3) / 2, z);
+  B.add(new T.SphereGeometry(0.2, 6, 4), M.bronze, x, TOWER.spireTop, z);
   return [x, z];
 }
 /*
@@ -252,11 +249,11 @@ export function stoneGroupGeo(a, corner) {
 }
 
 // outline (radius, height) of the bronze spire, used for the gold highlight shell
-export const spireProfile = () => [[0.001, TOWER.spireBot - 0.2], [1.35, TOWER.spireBot - 0.2], [1.35, 48.5], [0.95, 48.5], [0.6, 50.1], [0.58, 50.6], [0.06, TOWER.spireTop], [0.22, TOWER.spireTop + 0.1], [0.001, TOWER.spireTop + 0.25]];
+export const spireProfile = () => [[0.001, TOWER.spireBot], [2.35, TOWER.spireBot], [0.5, TOWER.spireBot + 2.0], [0.5, TOWER.spireBot + 2.35], [0.36, TOWER.spireBot + 2.35], [0.05, TOWER.spireTop], [0.2, TOWER.spireTop + 0.1], [0.001, TOWER.spireTop + 0.25]];
 // the tower cross is its own mesh so it can light up when the spire is the chosen gift
 export function crossGeo() {
   const v = new T.BoxGeometry(0.24, TOWER.crossTop - TOWER.spireTop, 0.24); v.translate(0, (TOWER.crossTop + TOWER.spireTop) / 2, 0);
-  const h = new T.BoxGeometry(1.3, 0.24, 0.24); h.translate(0, TOWER.crossBar, 0);
+  const h = new T.BoxGeometry(1.6, 0.26, 0.26); h.translate(0, TOWER.crossBar, 0);
   return mergeGeometries([v, h]);
 }
 
