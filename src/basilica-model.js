@@ -538,20 +538,26 @@ export function buildChapel(B, M) {
   // the old chapel on the +x side, from the aerial photos and the scan (heights): a long rendered body with stone pilaster
   // strips, rectangular windows and an arched door under a low tiled roof; a taller hipped pavilion at the far end;
   // the entrance block with its great arch facing the esplanade; the square bell tower carrying the gilded Virgin
-  const cx = 28.5, cz = 1.0, ex = 33.5;
+  // the bell tower (9 m square, from the scan) stands flush with the street face of the chapel
+  const cx = 29.0, cz = 0.5, ex = 33.5;
+  const segWin = (w, h, d) => { const r = w * 0.17, R = (w * w / 4 + r * r) / (2 * r), a = Math.asin(w / 2 / R), sh = new T.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(-w / 2, h - r); sh.absarc(0, h - R, R, Math.PI / 2 + a, Math.PI / 2 - a, true); sh.lineTo(w / 2, 0); sh.closePath(); return extrude(sh, d, 8); };
   B.add(box(6.6, 10, 34), M.ochre, 16.2, 5, -12.0);                                // low link to the nave
   B.add(box(6.8, 0.5, 34.2), M.slate, 16.2, 10.25, -12.0, 0, { lo: 0 });
   // main body
-  const bz0 = -20.5, bz1 = 5.0, bl = bz1 - bz0, bm = (bz0 + bz1) / 2;
+  const bz0 = -25.0, bz1 = -4.0, bl = bz1 - bz0, bm = (bz0 + bz1) / 2;
   B.add(box(14, 12.5, bl), M.ochre, 26.5, 6.25, bm, 0, { edges: true });
   B.add(box(14.6, 0.5, bl + 0.4), M.shade, 26.5, 12.5, bm);
   B.add(tri(15.0, 3.2, bl + 0.6), M.tile, 26.5, 12.7, bm, 0, { edges: true, lo: 0 });
-  for (let k = 0; k <= 5; k++) B.add(box(0.7, 12.95, 0.9), M.lime, ex + 0.3, 6.47, bz0 + k * bl / 5);       // pilaster strips, up to the roof
-  for (let k = 0; k < 5; k++) {
-    const wz = bz0 + (k + 0.5) * bl / 5;
-    B.onFace(arch(1.7, 2.9, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 7.8);                                  // arched windows
-    B.onFace(archFrame(1.7, 2.9, 0.18, 0.15), M.lime, 26.5, wz, 7.07, Math.PI / 2, 7.8);
-    if (k === 2) { B.onFace(arch(1.8, 3.2, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 0); B.onFace(archFrame(1.8, 3.2, 0.25, 0.2), M.lime, 26.5, wz, 7.06, Math.PI / 2, 0); }   // arched door
+  for (let k = 0; k <= 4; k++) {                                                                               // stone pilasters, stopping ~2 m under the eaves (scan, photos)
+    const pz = bz0 + k * bl / 4;
+    B.add(box(0.7, 10.6, 1.0), M.lime, ex + 0.3, 5.3, pz);
+    B.add(tri(1.0, 0.5, 0.7), M.lime, ex + 0.3, 10.6, pz, Math.PI / 2);                                         // sloping cap
+  }
+  for (let k = 0; k < 4; k++) {
+    const wz = bz0 + (k + 0.5) * bl / 4;
+    B.onFace(segWin(2.6, 3.1, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 6.3);                                // large windows under flat arches
+    B.onFace(box(3.0, 0.3, 0.3), M.lime, 26.5, wz, 7.1, Math.PI / 2, 6.2);
+    if (k === 2) { B.onFace(arch(1.8, 3.4, 0.1), M.dark, 26.5, wz, 7.03, Math.PI / 2, 0); B.onFace(archFrame(1.8, 3.4, 0.3, 0.25), M.lime, 26.5, wz, 7.08, Math.PI / 2, 0); }   // arched door
   }
   // hipped pavilion at the far end, towards the apse
   const pz0 = -33.0, pz1 = bz0, pl = pz1 - pz0, pm = (pz0 + pz1) / 2;
@@ -566,23 +572,23 @@ export function buildChapel(B, M) {
   B.add(archFrame(5.6, 8.4, 0.7, 0.4), M.shade, 27.5, 0, 10.45, 0, { edges: true });
   // bell tower: plain lower storeys, a stage of paired arched windows, an oculus, a stage of triple small windows,
   // then an octagonal stage with paired arches and small gables, a bulbous ribbed slate dome and a little lantern
-  B.add(box(8, 30, 8), M.ochre, cx, 15, cz, 0, { edges: true });
-  [12.8, 21.4, 29.6].forEach((y) => B.add(box(8.6, 0.6, 8.6), M.shade, cx, y, cz));
+  B.add(box(9, 30, 9), M.ochre, cx, 15, cz, 0, { edges: true });
+  [12.8, 21.4, 29.6].forEach((y) => B.add(box(9.6, 0.6, 9.6), M.shade, cx, y, cz));
   [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => {
-    B.onFace(box(0.9, 1.5, 0.1), M.dark, cx, cz, 4.02, th, 5.0); B.onFace(box(0.9, 1.5, 0.1), M.dark, cx, cz, 4.02, th, 9.5);
-    [-1.3, 1.3].forEach((o) => { B.onFace(arch(1.6, 4.4, 0.2), M.dark, cx, cz, 4.02, th, 14.6, o); B.onFace(cyl(0.12, 0.12, 3.2, 6), M.lime, cx, cz, 4.2, th, 16.2, o * 2.05); });
-    B.onFace(archFrame(5.4, 5.6, 0.35, 0.3), M.lime, cx, cz, 4.1, th, 14.2, 0, { edges: true });
-    B.onFace(ring(0.45, 0.7, 12), M.lime, cx, cz, 4.06, th, 22.6); B.onFace(new T.CircleGeometry(0.45, 12), M.dark, cx, cz, 4.03, th, 22.6);
-    [-0.85, 0, 0.85].forEach((o) => B.onFace(arch(0.6, 2.2, 0.2), M.dark, cx, cz, 4.02, th, 25.0, o));
+    B.onFace(segWin(1.6, 2.2, 0.1), M.dark, cx, cz, 4.52, th, 7.6);                                         // one window low down
+    [-1.45, 1.45].forEach((o) => { B.onFace(arch(1.8, 4.6, 0.2), M.dark, cx, cz, 4.52, th, 14.6, o); B.onFace(cyl(0.13, 0.13, 3.3, 6), M.lime, cx, cz, 4.7, th, 16.2, o * 2.25); });
+    B.onFace(archFrame(6.0, 5.8, 0.4, 0.3), M.lime, cx, cz, 4.6, th, 14.2, 0, { edges: true });
+    B.onFace(ring(0.5, 0.78, 12), M.lime, cx, cz, 4.56, th, 22.6); B.onFace(new T.CircleGeometry(0.5, 12), M.dark, cx, cz, 4.53, th, 22.6);
+    [-0.95, 0, 0.95].forEach((o) => B.onFace(arch(0.65, 2.3, 0.2), M.dark, cx, cz, 4.52, th, 25.0, o));
   });
-  B.add(oct(3.95, 3.6, 2), M.lime, cx, 32.0, cz, 0, { edges: true });                                        // octagonal stage in white stone, as wide as the tower
+  B.add(oct(4.45, 3.6, 2), M.lime, cx, 32.0, cz, 0, { edges: true });                                        // octagonal stage in white stone, as wide as the tower
   for (let f = 0; f < 8; f++) {
     const th = f * Math.PI / 4;
-    [-0.5, 0.5].forEach((o) => B.onFace(arch(0.6, 1.8, 0.15), M.dark, cx, cz, 3.97, th, 30.7, o));
-    B.onFace(tri(2.9, 1.9, 0.35), M.lime, cx, cz, 4.0, th, 33.6, 0, { edges: true });                        // small gable on each face, rising into the dome
+    [-0.55, 0.55].forEach((o) => B.onFace(arch(0.65, 1.9, 0.15), M.dark, cx, cz, 4.47, th, 30.7, o));
+    B.onFace(tri(3.2, 2.0, 0.35), M.lime, cx, cz, 4.5, th, 33.6, 0, { edges: true });                        // small gable on each face, rising into the dome
   }
   // bulbous dome in slate, faceted in eight ribbed panels
-  const dome = new T.LatheGeometry([[3.6, 0], [4.0, 1.2], [3.8, 2.4], [2.9, 3.4], [1.6, 4.2], [0.8, 4.55], [0.001, 4.6]].map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8);
+  const dome = new T.LatheGeometry([[3.6, 0], [4.0, 1.2], [3.8, 2.4], [2.9, 3.4], [1.6, 4.2], [0.8, 4.55], [0.001, 4.6]].map(([r, y]) => new T.Vector2(r * 1.125 / Math.cos(Math.PI / 8), y)), 8);
   B.add(dome, M.slate, cx, 33.8, cz, Math.PI / 8, { lo: 0 });
   B.add(oct(0.95, 1.3), M.lime, cx, 39.05, cz);                                                                 // little lantern
   B.add(cyl(1.05, 1.2, 2.1, 10), M.shade, cx, 40.65, cz);                                                       // pedestal
