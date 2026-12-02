@@ -355,7 +355,7 @@ export function buildNave(B, M) {
   });
   // slate roof with a dark ridge crest
   B.add(tri(25.0, 10, 57.5), M.slate, 0, top + 0.6, 0, 0, { edges: true, lo: 0 });
-  B.add(box(0.35, 0.6, 57.5), M.dark, 0, top + 10.75, 0, 0, { lo: 0 });
+  B.add(box(0.35, 0.6, 57.5), M.slate, 0, top + 10.75, 0, 0, { lo: 0 });
 }
 
 /* ---------- apse rotunda: arcaded podium, ring of tall columns, upper arches, green dome, St Michael ---------- */
