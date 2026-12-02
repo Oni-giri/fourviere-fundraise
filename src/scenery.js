@@ -195,17 +195,21 @@ function buildLyon(scene, q, groundY) {
   const P = [], N = [], C = [];
   const tri = (a, b, c, col) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; [a, b, c].forEach((p) => { P.push(p[0], p[1], p[2]); N.push(nx, ny, nz); C.push(col.r, col.g, col.b); }); };
   const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
-  // one building: an oriented box (centre cx, cz, half-sizes hx along u, hz along v), height h, a gable roof along its length
-  const building = (cx, cz, ang, hx, hz, h, wall, roof) => {
+  // one building: an oriented box (centre cx, cz, half-sizes hx along u, hz along v), height h, and a roof:
+  // 0 = gable along its length, 1 = hipped, 2 = flat terrace with a low parapet
+  const building = (cx, cz, ang, hx, hz, h, wall, roof, type) => {
     const cu = Math.cos(ang), su = Math.sin(ang), at = (u, v, y) => [cx + u * cu - v * su, y, cz + u * su + v * cu];
-    const y1 = Y0 + h, rh = Math.min(hx, hz) * 0.45, ridgeU = hx >= hz;
-    const c = [at(-hx, -hz, 0), at(hx, -hz, 0), at(hx, hz, 0), at(-hx, hz, 0)].map((p) => [p[0], Y0, p[2]]), t = c.map((p) => [p[0], y1, p[2]]);
+    const y1 = Y0 + h;
+    const c = [at(-hx, -hz, Y0), at(hx, -hz, Y0), at(hx, hz, Y0), at(-hx, hz, Y0)], t = c.map((p) => [p[0], y1, p[2]]);
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(c[i], t[i], t[j], c[j], wall); }
-    if (ridgeU) { const r0 = at(-hx, 0, 0), r1 = at(hx, 0, 0); const R0 = [r0[0], y1 + rh, r0[2]], R1 = [r1[0], y1 + rh, r1[2]];
-      quad(t[0], R0, R1, t[1], roof); quad(t[2], R1, R0, t[3], roof); tri(t[1], R1, t[2], wall); tri(t[3], R0, t[0], wall); }
-    else { const r0 = at(0, -hz, 0), r1 = at(0, hz, 0); const R0 = [r0[0], y1 + rh, r0[2]], R1 = [r1[0], y1 + rh, r1[2]];
-      quad(t[1], R0, R1, t[2], roof); quad(t[3], R1, R0, t[0], roof); tri(t[0], R0, t[1], wall); tri(t[2], R1, t[3], wall); }
+    if (type === 2) { const g = wall.clone().multiplyScalar(0.86); quad(t[0], t[3], t[2], t[1], g); return; }
+    const along = hx >= hz, L = along ? hx : hz, W = along ? hz : hx, rh = W * (0.55 + 0.25 * (type === 1 ? 0.4 : 0)), inset = type === 1 ? Math.min(W, L * 0.9) : 0;
+    const R = (k) => { const p = along ? at(k * (L - inset), 0, y1 + rh) : at(0, k * (L - inset), y1 + rh); return p; };
+    const R0 = R(-1), R1 = R(1);
+    if (along) { quad(t[0], R0, R1, t[1], roof); quad(t[2], R1, R0, t[3], roof); if (type === 1) { tri(t[1], R1, t[2], roof); tri(t[3], R0, t[0], roof); } else { tri(t[1], R1, t[2], wall); tri(t[3], R0, t[0], wall); } }
+    else { quad(t[1], R0, R1, t[2], roof); quad(t[3], R1, R0, t[0], roof); if (type === 1) { tri(t[0], R0, t[1], roof); tri(t[2], R1, t[3], roof); } else { tri(t[0], R0, t[1], wall); tri(t[2], R1, t[3], wall); } }
   };
+  const jit = (col, a, b) => col.clone().multiplyScalar(a + rnd() * (b - a));
   // districts: [test(x, z), grid angle, cell size, density]
   const inRiver = (x, z, m) => Math.abs(z - saoneZ(x)) < 17 + m || Math.abs(z - rhoneZ(x)) < 30 + m;
   const districts = [
@@ -229,17 +233,38 @@ function buildLyon(scene, q, groundY) {
   cells.sort((a, b) => a.d - b.d);
   const blocks = cells.slice(0, q.blocks), treesAt = [];
   blocks.forEach(({ x, z, d, ang, cell, park }) => {
-    const bw = cell - 8 - rnd() * 4, bd = cell - 8 - rnd() * 4, wd = 9 + rnd() * 3;           // block size, wing depth
-    if (park) { for (let k = 0; k < 6; k++) treesAt.push([x + (rnd() - 0.5) * bw * 0.8, z + (rnd() - 0.5) * bd * 0.8, d]); return; }
+    // irregular blocks: size, position and orientation vary a little, and some blocks are a single church
+    const bw = cell * (0.6 + rnd() * 0.3), bd = cell * (0.6 + rnd() * 0.3);
+    x += (rnd() - 0.5) * (cell - bw - 5); z += (rnd() - 0.5) * (cell - bd - 5); ang += (rnd() - 0.5) * 0.08;
+    if (park) { for (let k = 0; k < 7; k++) treesAt.push([x + (rnd() - 0.5) * bw * 0.8, z + (rnd() - 0.5) * bd * 0.8, d]); return; }
     const cu = Math.cos(ang), su = Math.sin(ang), at = (u, v) => [x + u * cu - v * su, z + u * su + v * cu];
+    const bh = 12 + rnd() * 8;                                                    // the block's typical height
+    if (rnd() < 0.015) {                                                          // a church: nave, tower and spire
+      const st = hazed(0xE8DFD0, d), sl = hazed(0x7D8590, d);
+      building(x, z, ang, bw * 0.38, bd * 0.18, bh + 2, st, sl, 0);
+      const [tx, tz] = at(-bw * 0.42, 0); building(tx, tz, ang, 3.2, 3.2, bh + 16, st, sl, 2);
+      const sp = new T.ConeGeometry(3.4, 12, 4); sp.rotateY(Math.PI / 4 + ang); sp.translate(tx, Y0 + bh + 22, tz);
+      const sps = sp.toNonIndexed().attributes.position; for (let i = 0; i < sps.count; i += 3) tri([sps.getX(i), sps.getY(i), sps.getZ(i)], [sps.getX(i + 1), sps.getY(i + 1), sps.getZ(i + 1)], [sps.getX(i + 2), sps.getY(i + 2), sps.getZ(i + 2)], sl);
+      return;
+    }
     const seg = (u0, u1, v0, v1) => {                                            // one building of the block
-      const [px, pz] = at((u0 + u1) / 2, (v0 + v1) / 2), h = 13 + rnd() * 8;
-      building(px, pz, ang, (u1 - u0) / 2, (v1 - v0) / 2, h, hazed(WALLS[Math.floor(rnd() * WALLS.length)], d), hazed(ROOFS[Math.floor(rnd() * ROOFS.length)], d));
+      const tall = rnd() < 0.07 ? 6 + rnd() * 6 : 0, h = Math.max(9, bh + (rnd() - 0.5) * 7 + tall);
+      const [px, pz] = at((u0 + u1) / 2, (v0 + v1) / 2), r = rnd(), type = r < 0.55 ? 0 : r < 0.82 ? 1 : 2;
+      building(px, pz, ang, (u1 - u0) / 2, (v1 - v0) / 2, h, jit(hazed(WALLS[Math.floor(rnd() * WALLS.length)], d), 0.93, 1.05), jit(hazed(ROOFS[Math.floor(rnd() * ROOFS.length)], d), 0.88, 1.08), type);
     };
-    const hu = bw / 2, hv = bd / 2, m = rnd() * 0.3 + 0.35;
-    seg(-hu, -hu + bw * m, -hv, -hv + wd); seg(-hu + bw * m, hu, -hv, -hv + wd);             // front wing in two buildings
-    seg(-hu, hu - bw * m, hv - wd, hv); seg(hu - bw * m, hu, hv - wd, hv);                   // back wing
-    seg(-hu, -hu + wd, -hv + wd, hv - wd); seg(hu - wd, hu, -hv + wd, hv - wd);              // side wings
+    // each side of the block is a row of 2–4 buildings of different widths and depths
+    const row = (u0, u1, v0, v1, alongU) => {
+      const n = 2 + Math.floor(rnd() * 3), cuts = [0]; for (let k = 1; k < n; k++) cuts.push(k / n + (rnd() - 0.5) * 0.5 / n); cuts.push(1);
+      for (let k = 0; k < n; k++) {
+        const a0 = cuts[k], a1 = cuts[k + 1], dj = 0.8 + rnd() * 0.4;
+        if (alongU) { const vv = v1 - v0, vin = v0 < 0 ? v0 + vv * dj : v1 - vv * dj; seg(u0 + (u1 - u0) * a0, u0 + (u1 - u0) * a1, v0 < 0 ? v0 : vin, v0 < 0 ? vin : v1); }
+        else { const uu = u1 - u0, uin = u0 < 0 ? u0 + uu * dj : u1 - uu * dj; seg(u0 < 0 ? u0 : uin, u0 < 0 ? uin : u1, v0 + (v1 - v0) * a0, v0 + (v1 - v0) * a1); }
+      }
+    };
+    const hu = bw / 2, hv = bd / 2, wd = 8 + rnd() * 4;
+    row(-hu, hu, -hv, -hv + wd, true); row(-hu, hu, hv - wd, hv, true);
+    row(-hu, -hu + wd, -hv + wd, hv - wd, false); row(hu - wd, hu, -hv + wd, hv - wd, false);
+    if (rnd() < 0.15) seg(-hu * 0.35, hu * 0.35, -hv * 0.3, hv * 0.3);           // a lower building in the courtyard
   });
   const bg = new T.BufferGeometry();
   bg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(C, 3));

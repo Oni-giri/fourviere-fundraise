@@ -7,9 +7,9 @@
 export const TIERS = {
   //          pixel-ratio cap | sun shadow map [desktop, compact] (0 = off) | MSAA | particles | trees | mist sprites
   //          | Lyon below the hill: city blocks, quay trees | pigeons
-  high:   { dpr: 2,    shadow: [2048, 1024], aa: 'all',     soft: true,  sparks: 240, aura: 220, trees: 150, treeDetail: 1, flankTrees: 800, mist: 8, mergeAll: false, blocks: 560, cityTrees: 700, birds: 7 },
-  medium: { dpr: 1.5,  shadow: [1024, 512],  aa: 'desktop', soft: false, sparks: 160, aura: 140, trees: 100, treeDetail: 1, flankTrees: 650, mist: 8, mergeAll: false, blocks: 360, cityTrees: 450, birds: 6 },
-  low:    { dpr: 1.25, shadow: [0, 0],       aa: 'none',    soft: false, sparks: 90,  aura: 80,  trees: 60,  treeDetail: 0, flankTrees: 280, mist: 4, mergeAll: true,  blocks: 170, cityTrees: 180, birds: 0 },
+  high:   { dpr: 2,    shadow: [2048, 1024], aa: 'all',     soft: true,  sparks: 240, aura: 220, trees: 220, treeDetail: 1, flankTrees: 1700, mist: 8, mergeAll: false, blocks: 560, cityTrees: 700, birds: 7 },
+  medium: { dpr: 1.5,  shadow: [1024, 512],  aa: 'desktop', soft: false, sparks: 160, aura: 140, trees: 150, treeDetail: 1, flankTrees: 1150, mist: 8, mergeAll: false, blocks: 360, cityTrees: 450, birds: 6 },
+  low:    { dpr: 1.25, shadow: [0, 0],       aa: 'none',    soft: false, sparks: 90,  aura: 80,  trees: 90,  treeDetail: 0, flankTrees: 520, mist: 4, mergeAll: true,  blocks: 170, cityTrees: 180, birds: 0 },
 };
 const ORDER = ['low', 'medium', 'high'];
 
