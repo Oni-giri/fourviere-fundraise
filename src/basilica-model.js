@@ -563,7 +563,9 @@ export function buildChapel(B, M) {
   const pz0 = -33.0, pz1 = bz0, pl = pz1 - pz0, pm = (pz0 + pz1) / 2;
   B.add(box(14.6, 15, pl), M.ochre, 26.8, 7.5, pm, 0, { edges: true });
   B.add(box(15.2, 0.5, pl + 0.6), M.shade, 26.8, 15.1, pm);
-  B.add(new T.ConeGeometry(1, 1, 4, 1), M.tile, 26.8, 15.35 + 2.0, pm, Math.PI / 4, { s: [15.4 / Math.SQRT2, 4.0, (pl + 0.8) / Math.SQRT2], lo: 0 });
+  // hipped roof: a four-sided pyramid turned square to the walls before it is stretched to the pavilion's plan
+  const hip = new T.ConeGeometry(1, 1, 4, 1); hip.rotateY(Math.PI / 4);
+  B.add(hip, M.tile, 26.8, 15.35 + 2.0, pm, 0, { s: [15.4 / Math.SQRT2, 4.0, (pl + 0.8) / Math.SQRT2], lo: 0 });
   [-0.8, 0.8].forEach((o) => B.add(box(0.1, 1.9, 1.2), M.dark, 34.12, 11.6, pm + o));                         // the pair of windows seen in the photos
   // front of the chapel on the esplanade (photos): a stone porch block under a steep gable edged with small arches,
   // a deep round-arched portal of several orders with a rectangular door and an oculus in its tympanum,
