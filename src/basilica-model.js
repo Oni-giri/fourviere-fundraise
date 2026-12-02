@@ -367,53 +367,54 @@ export function buildFacade(B, M) {
 export function buildNave(B, M) {
   const top = 29.5, PIERS = [-21.6, -7.2, 7.2, 21.6], BAYS = [-14.4, 0, 14.4];
   B.add(box(24, top, 56.5), M.lime, 0, top / 2, -0.2, 0, { edges: true });
+  // crest of small pointed fleurons along a line (x0..x1 along the wall direction), used on the parapets and pier heads
+  const crest = (cx, cz, alongZ, len, y, step) => { const n = Math.max(1, Math.round(len / step)); for (let k = 0; k < n; k++) { const t = -len / 2 + (k + 0.5) * len / n; B.add(new T.ConeGeometry(0.13, 0.55, 4), M.lime, alongZ ? cx : cx + t, y, alongZ ? cz + t : cz, Math.PI / 4); } };
+  const dentils = (cx, cz, alongZ, len, y, d) => { const n = Math.round(len / 0.45); for (let k = 0; k < n; k++) { const t = -len / 2 + (k + 0.5) * len / n; B.add(box(0.18, 0.55, d), M.shade, alongZ ? cx : cx + t, y, alongZ ? cz + t : cz); } };
   [-1, 1].forEach((sd) => {
     const ry = sd * Math.PI / 2, wx = sd * 12;
-    // flat square piers running the full height, a wider foot, crowned above the parapet by square turrets
+    // flat piers running straight to the ground; their heads rise a little above the parapet,
+    // with a band of small corbels, a crest of fleurons and a carved finial (no square crenels)
     PIERS.forEach((bz) => {
-      B.add(box(1.0, 8.6, 3.0), M.lime, wx + sd * 0.5, 4.3, bz, 0, { edges: true });
-      B.add(box(0.7, top - 8.6, 2.5), M.lime, wx + sd * 0.35, 8.6 + (top - 8.6) / 2, bz, 0, { edges: true, lo: 0.15 });
-      B.add(box(1.2, 0.4, 3.2), M.shade, wx + sd * 0.55, 8.7, bz);
-      B.add(box(1.4, 0.5, 3.0), M.shade, wx + sd * 0.45, top + 0.25, bz);                // corbelled head
-      B.add(box(2.6, 3.0, 2.6), M.lime, wx + sd * 0.1, top + 2.0, bz, 0, { edges: true }); // square turret
-      B.add(box(2.9, 0.35, 2.9), M.shade, wx + sd * 0.1, top + 3.65, bz);
-      for (let k = 0; k < 4; k++) { const ox = (k & 1 ? 1 : -1) * 1.05, oz = (k & 2 ? 1 : -1) * 1.05; B.add(box(0.6, 0.8, 0.6), M.lime, wx + sd * 0.1 + ox, top + 4.2, bz + oz); }   // crenels
+      B.add(box(0.7, top, 2.5), M.lime, wx + sd * 0.35, top / 2, bz, 0, { edges: true, lo: 0.15 });
+      B.add(box(0.9, 0.35, 2.7), M.shade, wx + sd * 0.42, 7.0, bz);
+      B.add(box(1.3, 2.6, 2.9), M.lime, wx + sd * 0.2, top + 1.0, bz, 0, { edges: true });         // pier head
+      [-1, 1].forEach((o) => dentils(wx + sd * 0.2, bz + o * 1.47, false, 1.3, top + 1.2, 0.12));
+      dentils(wx + sd * 0.87, bz, true, 2.9, top + 1.2, 0.12);
+      B.add(box(1.6, 0.3, 3.2), M.shade, wx + sd * 0.2, top + 2.45, bz);
+      crest(wx + sd * 0.95, bz, true, 3.0, top + 2.85, 0.6);
+      [-1, 1].forEach((o) => crest(wx + sd * 0.2, bz + o * 1.55, false, 1.5, top + 2.85, 0.6));
+      B.add(statueGeo(1.3), M.carve, wx + sd * 0.95, top + 2.6, bz, 0, { lo: 0.1 });                 // carved finial
     });
     BAYS.forEach((wz) => {
       const p = (dx, y, g, m, d, o) => B.add(g, m, wx + sd * d, y, wz + dx, ry, o);
-      // crypt level: three small round-headed windows near the ground
-      for (let k = -1; k <= 1; k++) { p(k * 3.0, 2.0, arch(0.8, 2.0, 0.1), M.dark, 0.02); p(k * 3.0, 2.0, archFrame(0.8, 2.0, 0.18, 0.16), M.shade, 0.08); }
-      // the bay window (measured on the scan and aerial views): a ~7 m arch from 13.4 m to 25 m, three tall lights between colonnettes,
+      // crypt level: a low arcade of small round-headed windows between colonnettes
+      for (let k = -2; k <= 2; k++) { p(k * 2.1, 1.4, arch(1.1, 2.6, 0.1), M.dark, 0.02); p(k * 2.1, 1.4, archFrame(1.1, 2.6, 0.18, 0.16), M.shade, 0.08); }
+      for (let k = -2; k <= 1; k++) p(k * 2.1 + 1.05, 2.6, cyl(0.1, 0.1, 2.4, 5), M.shade, 0.2);
+      // the bay window: a ~7 m arch from 11.4 m to 26 m, three tall lights between colonnettes,
       // a transom of small arches and a carved rosette in the tympanum; a carved band under the sill
-      p(0, 12.6, box(7.8, 1.2, 0.2), M.carve, 0.08, { lo: 0.2 });
-      p(0, 13.4, arch(7.2, 11.6, 0.12), M.shade, 0.03, { ao: 0.88 });
-      p(0, 13.4, archFrame(7.2, 11.6, 0.45, 0.35), M.lime, 0.15, { edges: true });
-      p(0, 13.6, box(7.0, 0.4, 0.45), M.shade, 0.18);
-      for (let k = -1; k <= 1; k++) p(k * 2.0, 13.8, arch(1.5, 7.4, 0.1), M.dark, 0.08);                 // three lights
-      [-1, 1].forEach((k) => { const dx = k * 1.0; p(dx, 13.8 + 3.5, cyl(0.12, 0.12, 7.0, 6), M.lime, 0.2); p(dx, 20.95, box(0.36, 0.3, 0.36), M.shade, 0.2); });
-      [-1, 1].forEach((o) => p(o * 3.05, 13.8 + 3.5, cyl(0.14, 0.14, 7.0, 6), M.lime, 0.2));
+      p(0, 10.7, box(7.8, 1.2, 0.2), M.carve, 0.08, { lo: 0.2 });
+      p(0, 11.4, arch(7.2, 14.6, 0.12), M.shade, 0.03, { ao: 0.88 });
+      p(0, 11.4, archFrame(7.2, 14.6, 0.45, 0.35), M.lime, 0.15, { edges: true });
+      p(0, 11.6, box(7.0, 0.4, 0.45), M.shade, 0.18);
+      for (let k = -1; k <= 1; k++) p(k * 2.0, 11.8, arch(1.5, 9.4, 0.1), M.dark, 0.08);                 // three lights
+      [-1, 1].forEach((k) => { const dx = k * 1.0; p(dx, 11.8 + 4.5, cyl(0.12, 0.12, 9.0, 6), M.lime, 0.2); p(dx, 20.95, box(0.36, 0.3, 0.36), M.shade, 0.2); });
+      [-1, 1].forEach((o) => p(o * 3.05, 11.8 + 4.5, cyl(0.14, 0.14, 9.0, 6), M.lime, 0.2));
       p(0, 21.35, box(6.6, 0.3, 0.35), M.shade, 0.16);
       for (let k = -1; k <= 1; k++) p(k * 2.0, 21.5, archFrame(1.5, 0.95, 0.14, 0.12), M.lime, 0.15);   // small arches over the lights
-      p(0, 23.5, ring(0.75, 1.0, 16), M.lime, 0.12);
-      p(0, 23.5, new T.CircleGeometry(0.75, 16), M.carve, 0.09);
-      for (let k = 0; k < 6; k++) p(0, 23.5, box(0.09, 1.4, 0.08), M.shade, 0.12, { rz: k * Math.PI / 6 });   // twelve petals
-      p(0, 23.5, new T.CircleGeometry(0.2, 10), M.shade, 0.13);
+      p(0, 23.9, ring(0.75, 1.0, 16), M.lime, 0.12);
+      p(0, 23.9, new T.CircleGeometry(0.75, 16), M.carve, 0.09);
+      for (let k = 0; k < 6; k++) p(0, 23.9, box(0.09, 1.4, 0.08), M.shade, 0.12, { rz: k * Math.PI / 6 });   // twelve petals
+      p(0, 23.9, new T.CircleGeometry(0.2, 10), M.shade, 0.13);
     });
-    B.add(box(56.5, 0.45, 0.35), M.shade, wx + sd * 0.12, 6.9, -0.2, ry);             // string course above the small windows
-    B.add(box(56.5, 0.4, 0.3), M.shade, wx + sd * 0.1, 24.6, -0.2, ry);               // string course over the arches
-    BAYS.forEach((wz) => B.add(box(11.6, 1.6, 0.18), M.carve, wx + sd * 0.07, 26.4, wz, ry, { lo: 0.2 }));   // carved band
-    // cornice, corbel table and parapet with a small blind arcade along the roof edge
+    B.add(box(56.5, 0.45, 0.35), M.shade, wx + sd * 0.12, 4.6, -0.2, ry);             // string course over the crypt arcade
+    // cornice with a band of small corbels, the parapet and its crest of fleurons along the roof edge
     B.add(box(56.5, 0.5, 0.9), M.shade, wx + sd * 0.25, top - 0.4, -0.2, ry, { edges: true });
-    B.add(box(56.5, 1.5, 0.45), M.lime, wx + sd * 0.4, top + 0.75, -0.2, ry);
-    for (let pz = -27.5; pz <= 27.6; pz += 1.1) {
-      if (PIERS.some((bz) => Math.abs(pz - bz) < 1.8)) continue;
-      B.add(arch(0.6, 0.95, 0.06), M.shade, wx + sd * 0.65, top + 0.3, pz, ry);
-    }
-    B.add(box(56.5, 0.25, 0.6), M.shade, wx + sd * 0.4, top + 1.6, -0.2, ry);
+    B.add(box(56.5, 1.3, 0.45), M.lime, wx + sd * 0.4, top + 0.65, -0.2, ry);
+    [-14.4, 0, 14.4, -25.0, 25.0].forEach((cz, q) => { const len = q < 3 ? 11.4 : 4.2; dentils(wx + sd * 0.7, cz, true, len, top + 0.6, 0.14); crest(wx + sd * 0.45, cz, true, len, top + 1.55, 0.55); });
   });
   // a small half-round side apse in the middle bay of each side, under a ribbed green half-dome
   [-1, 1].forEach((sd) => {
-    const R = 5.0, H = 7.6, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI;
+    const R = 4.6, H = 5.8, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI;
     B.add(new T.CylinderGeometry(R, R, H, 16, 2, false, t0, Math.PI), M.lime, wx, H / 2, 0, 0, { edges: true });
     B.add(new T.CylinderGeometry(R + 0.35, R + 0.35, 0.5, 16, 1, false, t0, Math.PI), M.shade, wx, H + 0.25, 0);
     B.add(new T.SphereGeometry(R, 16, 6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, 0, Math.PI / 2), M.bronze, wx, H + 0.5, 0, 0, { lo: 0 });
@@ -422,9 +423,11 @@ export function buildNave(B, M) {
   // flat-roofed sacristy against the north side, towards the apse
   B.add(box(8.3, 7.5, 16.6), M.lime, -15.8, 3.75, -12.3, 0, { edges: true });
   B.add(box(8.7, 0.5, 17.0), M.shade, -15.8, 7.75, -12.3);
-  // low-pitched slate roof, almost hidden behind the parapets, with a ridge crest
-  B.add(tri(24.6, 3.6, 57.5), M.slate, 0, top + 0.6, 0, 0, { edges: true, lo: 0 });
-  B.add(box(0.35, 0.5, 57.5), M.slate, 0, top + 4.35, 0, 0, { lo: 0 });
+  // slate roof rising well above the parapets (photos), with an iron cresting along the ridge
+  const RH = 7.2;
+  B.add(tri(24.6, RH, 57.5), M.slate, 0, top + 0.6, 0, 0, { edges: true, lo: 0 });
+  B.add(box(0.3, 0.3, 57.5), M.dark, 0, top + 0.6 + RH + 0.1, 0, 0, { lo: 0 });
+  for (let k = 0; k < 48; k++) B.add(new T.ConeGeometry(0.16, 0.7, 4), M.dark, 0, top + 0.6 + RH + 0.5, -28 + (k + 0.5) * 56 / 48, Math.PI / 4, { lo: 0 });
 }
 
 /* ---------- apse rotunda: arcaded podium, ring of tall columns, upper arches, green dome, St Michael ---------- */
