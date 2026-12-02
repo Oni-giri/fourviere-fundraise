@@ -376,11 +376,11 @@ export function buildNave(B, M) {
     // flat piers running straight to the ground; their heads rise a little above the parapet,
     // with a band of small corbels, a crest of fleurons and a carved finial (no square crenels)
     PIERS.forEach((bz) => {
+      // plain ashlar pier, a little deeper below the window sills (a set-off with a sloped ledge), a carved bracket under the cornice
       B.add(box(PD, top, PW), M.lime, wx + sd * PD / 2, top / 2, bz, 0, { edges: true, lo: 0.15 });
-      B.add(box(PD + 0.3, 0.9, PW + 0.3), M.shade, wx + sd * (PD / 2 + 0.05), 0.45, bz);            // plinth
-      B.add(box(PD + 0.2, 0.35, PW + 0.2), M.shade, wx + sd * (PD / 2 + 0.05), 7.0, bz);
-      B.add(box(0.25, top - 9, 1.4), M.lime, wx + sd * (PD + 0.12), 7.2 + (top - 9) / 2, bz, 0, { lo: 0.1 });   // central pilaster strip
-      B.add(box(0.6, 1.0, 1.8), M.carve, wx + sd * (PD + 0.3), top - 2.6, bz);                       // its carved bracket
+      B.add(box(PD + 0.35, 10.6, PW + 0.2), M.lime, wx + sd * (PD + 0.35) / 2, 5.3, bz, 0, { edges: true, lo: 0.15 });
+      B.add(box(PD + 0.45, 0.35, PW + 0.3), M.shade, wx + sd * (PD + 0.45) / 2, 10.75, bz);
+      B.add(box(0.7, 1.2, 1.4), M.carve, wx + sd * (PD + 0.3), top - 1.9, bz);                       // carved bracket
       const hx = wx + sd * (PD / 2 - 0.1);
       B.add(box(PD + 0.4, 2.0, PW + 0.2), M.lime, hx, top + 0.8, bz, 0, { edges: true });             // pier head, a little above the parapet
       [-1, 1].forEach((o) => dentils(hx, bz + o * (PW / 2 + 0.14), false, PD + 0.4, top + 1.0, 0.12));
@@ -395,6 +395,8 @@ export function buildNave(B, M) {
       // crypt level: a low arcade of small round-headed windows between colonnettes
       for (let k = -2; k <= 2; k++) { p(k * 2.1, 1.4, arch(1.1, 2.6, 0.1), M.dark, 0.02); p(k * 2.1, 1.4, archFrame(1.1, 2.6, 0.18, 0.16), M.shade, 0.08); }
       for (let k = -2; k <= 1; k++) p(k * 2.1 + 1.05, 2.6, cyl(0.1, 0.1, 2.4, 5), M.shade, 0.2);
+      p(0, 5.7, box(10.4, 1.5, 0.2), M.carve, 0.08, { lo: 0.2 });                                            // relief frieze
+      p(0, 5.7, new T.CircleGeometry(0.75, 12), M.shade, 0.2);                                                 // its medallion
       // the bay window: a ~7 m arch from 11.4 m to 26 m, three tall lights between colonnettes,
       // a transom of small arches and a carved rosette in the tympanum; a carved band under the sill
       p(0, 10.7, box(7.8, 1.2, 0.2), M.carve, 0.08, { lo: 0.2 });
