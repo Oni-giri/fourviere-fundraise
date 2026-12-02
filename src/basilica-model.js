@@ -565,33 +565,70 @@ export function buildChapel(B, M) {
   B.add(box(15.2, 0.5, pl + 0.6), M.shade, 26.8, 15.1, pm);
   B.add(new T.ConeGeometry(1, 1, 4, 1), M.tile, 26.8, 15.35 + 2.0, pm, Math.PI / 4, { s: [15.4 / Math.SQRT2, 4.0, (pl + 0.8) / Math.SQRT2], lo: 0 });
   [-0.8, 0.8].forEach((o) => B.add(box(0.1, 1.9, 1.2), M.dark, 34.12, 11.6, pm + o));                         // the pair of windows seen in the photos
-  // entrance block facing the esplanade, with its great arch (scan)
-  B.add(box(12, 16, 5), M.ochre, 27.5, 8, 7.8, 0, { edges: true });
-  B.add(tri(12.4, 3.0, 5.2), M.tile, 27.5, 16, 7.8, 0, { lo: 0 });
-  B.add(arch(5.6, 8.4, 0.1), M.dark, 27.5, 0, 10.33, 0, { ao: 0.85 });
-  B.add(archFrame(5.6, 8.4, 0.7, 0.4), M.shade, 27.5, 0, 10.45, 0, { edges: true });
+  // front of the chapel on the esplanade (photos): a stone porch block under a steep gable edged with small arches,
+  // a deep round-arched portal of several orders with a rectangular door and an oculus in its tympanum,
+  // a narrow bay with a slit window on the right, and on the left a lower wall with an open arched passage
+  const fz = 10.3, gx = 26.5, GW = 9.0, GH0 = 10.0, GHt = 4.0;
+  B.add(box(GW, GH0, 5.2), M.carve, gx, GH0 / 2, fz - 2.6, 0, { edges: true });
+  B.add(tri(GW + 0.4, GHt, 0.6), M.carve, gx, GH0, fz - 0.2, 0, { edges: true });                            // stone gable
+  B.add(tri(GW + 0.2, GHt - 0.1, 4.8), M.slate, gx, GH0, fz - 2.9, 0, { lo: 0 });                            // slate roof behind it
+  const sl = Math.atan2(GHt, (GW + 0.4) / 2);
+  for (let k = 1; k < 8; k++) [-1, 1].forEach((sd) => {                                                       // small arches along the raking edges
+    const t = k / 8, x = gx + sd * (GW + 0.4) / 2 * (1 - t), y = GH0 + GHt * t - 0.55;
+    B.add(arch(0.45, 0.6, 0.1), M.shade, x, y, fz + 0.12, 0, { ao: 0.9 });
+  });
+  [-1, 1].forEach((sd) => B.add(box(Math.hypot((GW + 0.4) / 2, GHt) + 0.3, 0.35, 0.8), M.carve, gx + sd * (GW + 0.4) / 4, GH0 + GHt / 2 + 0.15, fz + 0.1, 0, { rz: -sd * sl }));
+  B.add(box(GW + 0.6, 0.4, 0.8), M.shade, gx, GH0 - 0.1, fz + 0.1);
+  // the portal: three receding orders, the door and the oculus
+  B.add(archFrame(5.6, 8.4, 0.55, 0.9), M.carve, gx, 0, fz + 0.45, 0, { edges: true });                      // outer order, projecting
+  B.add(archFrame(4.5, 7.85, 0.5, 0.6), M.shade, gx, 0, fz + 0.3, 0, { ao: 0.85 });
+  B.add(archFrame(3.6, 7.4, 0.45, 0.4), M.carve, gx, 0, fz + 0.2, 0, { ao: 0.8 });
+  B.add(arch(3.6, 7.4, 0.1), M.dark, gx, 0, fz + 0.03, 0, { ao: 0.8 });                                      // deep shadow of the portal
+  B.add(arch(3.6, 1.8, 0.12), M.shade, gx, 5.6, fz + 0.08, 0, { ao: 0.75 });                                  // tympanum over the door
+  B.add(box(3.6, 0.35, 0.3), M.carve, gx, 5.45, fz + 0.15);                                                  // lintel
+  B.add(ring(0.3, 0.48, 12), M.carve, gx, 6.4, fz + 0.16);
+  // narrow bay on the right with a slit window
+  B.add(box(2.6, 9.0, 5.2), M.carve, gx + GW / 2 + 1.3, 4.5, fz - 2.6, 0, { edges: true });
+  B.add(arch(0.6, 2.4, 0.1), M.dark, gx + GW / 2 + 1.3, 5.2, fz + 0.03);
+  B.add(box(3.0, 0.35, 5.6), M.shade, gx + GW / 2 + 1.3, 9.15, fz - 2.6);
+  // lower wall on the left, towards the basilica, with an open arched passage
+  B.add(box(3.4, 7.6, 3.0), M.carve, gx - GW / 2 - 1.7, 3.8, fz - 1.5, 0, { edges: true });
+  B.add(arch(2.2, 5.4, 0.1), M.dark, gx - GW / 2 - 1.7, 0, fz + 0.03, 0, { ao: 0.85 });
+  B.add(archFrame(2.2, 5.4, 0.3, 0.25), M.shade, gx - GW / 2 - 1.7, 0, fz + 0.1);
   // bell tower: plain lower storeys, a stage of paired arched windows, an oculus, a stage of triple small windows,
   // then an octagonal stage with paired arches and small gables, a bulbous ribbed slate dome and a little lantern
-  B.add(box(9, 30, 9), M.ochre, cx, 15, cz, 0, { edges: true });
+  B.add(box(9, 30, 9), M.carve, cx, 15, cz, 0, { edges: true });                                          // the tower is dressed stone (photos)
   [12.8, 21.4, 29.6].forEach((y) => B.add(box(9.6, 0.6, 9.6), M.shade, cx, y, cz));
+  const tdent = (y) => [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => { for (let k = 0; k < 14; k++) B.onFace(box(0.25, 0.45, 0.2), M.shade, cx, cz, 4.6, th, y, -4.2 + (k + 0.5) * 8.4 / 14); });
+  tdent(20.8); tdent(29.0);                                                                                    // bands of small corbels under the cornices
   [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((th) => {
     B.onFace(segWin(1.6, 2.2, 0.1), M.dark, cx, cz, 4.52, th, 7.6);                                         // one window low down
-    [-1.45, 1.45].forEach((o) => { B.onFace(arch(1.8, 4.6, 0.2), M.dark, cx, cz, 4.52, th, 14.6, o); B.onFace(cyl(0.13, 0.13, 3.3, 6), M.lime, cx, cz, 4.7, th, 16.2, o * 2.25); });
-    B.onFace(archFrame(6.0, 5.8, 0.4, 0.3), M.lime, cx, cz, 4.6, th, 14.2, 0, { edges: true });
+    [-1.45, 1.45].forEach((o) => { B.onFace(arch(1.8, 4.6, 0.2), M.dark, cx, cz, 4.52, th, 14.6, o); B.onFace(archFrame(1.8, 4.6, 0.22, 0.2), M.lime, cx, cz, 4.58, th, 14.6, o); });
     B.onFace(ring(0.5, 0.78, 12), M.lime, cx, cz, 4.56, th, 22.6); B.onFace(new T.CircleGeometry(0.5, 12), M.dark, cx, cz, 4.53, th, 22.6);
-    [-0.95, 0, 0.95].forEach((o) => B.onFace(arch(0.65, 2.3, 0.2), M.dark, cx, cz, 4.52, th, 25.0, o));
+    [-0.95, 0, 0.95].forEach((o) => { B.onFace(arch(0.65, 2.4, 0.2), M.dark, cx, cz, 4.52, th, 24.6, o); });
+    [-1.42, -0.48, 0.48, 1.42].forEach((o) => B.onFace(cyl(0.1, 0.1, 2.0, 5), M.lime, cx, cz, 4.66, th, 25.6, o));
+    B.onFace(box(9.4, 0.8, 0.22), M.lime, cx, cz, 4.62, th, 30.3);                                          // balustrade on the cornice
+    for (let k = 0; k < 9; k++) B.onFace(box(0.35, 0.45, 0.1), M.dark, cx, cz, 4.74, th, 30.3, -3.8 + k * 0.95);
   });
-  B.add(oct(4.45, 3.6, 2), M.lime, cx, 32.0, cz, 0, { edges: true });                                        // octagonal stage in white stone, as wide as the tower
+  // octagonal stage set back inside the balustrade: paired open arches on every face under a pointed gable with an oculus and a cross
+  B.add(oct(3.55, 3.8, 2), M.carve, cx, 31.8, cz, 0, { edges: true });
   for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4;
-    [-0.55, 0.55].forEach((o) => B.onFace(arch(0.65, 1.9, 0.15), M.dark, cx, cz, 4.47, th, 30.7, o));
-    B.onFace(tri(3.2, 2.0, 0.35), M.lime, cx, cz, 4.5, th, 33.6, 0, { edges: true });                        // small gable on each face, rising into the dome
+    const th = f * Math.PI / 4, [vx, vz] = [cx + Math.sin(th + Math.PI / 8) * 3.84, cz + Math.cos(th + Math.PI / 8) * 3.84];
+    [-0.42, 0.42].forEach((o) => B.onFace(arch(0.62, 2.5, 0.15), M.dark, cx, cz, 3.57, th, 30.4, o));
+    B.onFace(tri(2.9, 2.6, 0.3), M.carve, cx, cz, 3.55, th, 33.6, 0, { edges: true });
+    B.onFace(ring(0.18, 0.3, 10), M.shade, cx, cz, 3.72, th, 34.4);
+    B.onFace(box(0.12, 0.6, 0.12), M.carve, cx, cz, 3.55, th, 36.45); B.onFace(box(0.4, 0.12, 0.12), M.carve, cx, cz, 3.55, th, 36.5);   // small cross
+    B.add(cyl(0.14, 0.14, 3.8, 5), M.lime, vx, 31.8, vz);                                                    // corner colonnette
   }
-  // bulbous dome in slate, faceted in eight ribbed panels
-  const dome = new T.LatheGeometry([[3.6, 0], [4.0, 1.2], [3.8, 2.4], [2.9, 3.4], [1.6, 4.2], [0.8, 4.55], [0.001, 4.6]].map(([r, y]) => new T.Vector2(r * 1.125 / Math.cos(Math.PI / 8), y)), 8);
-  B.add(dome, M.slate, cx, 33.8, cz, Math.PI / 8, { lo: 0 });
-  B.add(oct(0.95, 1.3), M.lime, cx, 39.05, cz);                                                                 // little lantern
-  B.add(cyl(1.05, 1.2, 2.1, 10), M.shade, cx, 40.65, cz);                                                       // pedestal
+  // tall ribbed dome in slate, its eight ribs picked out in a lighter grey
+  const domeP = [[3.2, 0], [3.35, 0.9], [3.1, 2.3], [2.45, 3.7], [1.45, 4.8], [0.75, 5.35], [0.001, 5.5]];
+  B.add(new T.LatheGeometry(domeP.map(([r, y]) => new T.Vector2(r / Math.cos(Math.PI / 8), y)), 8), M.slate, cx, 33.7, cz, Math.PI / 8, { lo: 0 });
+  for (let f = 0; f < 8; f++) { const c = f * Math.PI / 4 + Math.PI / 8; for (let k = 0; k < domeP.length - 2; k++) { const [r0, y0] = domeP[k], [r1, y1] = domeP[k + 1], rr0 = r0 / Math.cos(Math.PI / 8), rr1 = r1 / Math.cos(Math.PI / 8); const L = Math.hypot(rr1 - rr0, y1 - y0); B.add(box(0.16, L, 0.16), M.shade, cx + Math.sin(c) * (rr0 + rr1) / 2, 33.7 + (y0 + y1) / 2, cz + Math.cos(c) * (rr0 + rr1) / 2, c, { rx: Math.atan2(rr1 - rr0, y1 - y0), lo: 0 }); } }
+  // little arcaded lantern and the pedestal of the statue
+  B.add(oct(0.85, 1.4), M.carve, cx, 39.4, cz);
+  for (let f = 0; f < 8; f++) B.onFace(arch(0.35, 0.9, 0.1), M.dark, cx, cz, 0.86, f * Math.PI / 4, 38.95);
+  B.add(new T.ConeGeometry(1.0, 0.5, 8), M.slate, cx, 40.35, cz, Math.PI / 8);
+  B.add(cyl(0.95, 1.05, 1.1, 10), M.shade, cx, 41.15, cz);                                                   // pedestal
   // gilded statue of the Virgin (about 8 m with her crown), standing, facing the city (−z): a long robe falling
   // straight, a veil, a crown, her forearms held forward with open hands
   const vy = 41.7, g = M.gold, V = (geo, x, y, z, o) => B.add(geo, g, cx + x, vy + y, cz + z, 0, Object.assign({ lo: 0 }, o));
