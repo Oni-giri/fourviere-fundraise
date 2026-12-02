@@ -320,12 +320,10 @@ export function buildFacade(B, M) {
   B.add(box(0.36, 2.8, 0.36), M.shade, 0, 33.2, fz + 0.2); B.add(box(1.5, 0.36, 0.36), M.shade, 0, 33.7, fz + 0.2);
 }
 
-/* ---------- nave: three bays per side between flat square piers, each a tall blind arch with three lancets and a star rose ---------- */
+/* ---------- nave: three bays per side between flat square piers, each a tall blind arch with three lancets and a rose window ---------- */
 export function buildNave(B, M) {
   const top = 25.5, PIERS = [-21.6, -7.2, 7.2, 21.6], BAYS = [-14.4, 0, 14.4];
   B.add(box(24, top, 56.5), M.lime, 0, top / 2, -0.2, 0, { edges: true });
-  // six-pointed star (rose) facing +z, radius r
-  const star = (r, d) => { const s = new T.Shape(); for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, rr = k % 2 ? r * 0.55 : r; const px = Math.sin(a) * rr, py = Math.cos(a) * rr; if (k) s.lineTo(px, py); else s.moveTo(px, py); } s.closePath(); return extrude(s, d); };
   [-1, 1].forEach((sd) => {
     const ry = sd * Math.PI / 2, wx = sd * 12;
     // flat square piers running the full height, a wider foot, crowned above the parapet by square turrets
@@ -347,12 +345,13 @@ export function buildNave(B, M) {
       // the big blind arch: a shallow light recess with a moulded frame
       p(0, 10.2, arch(10.4, 13.2, 0.12), M.shade, 0.03, { ao: 0.9 });
       p(0, 10.2, archFrame(10.4, 13.2, 0.5, 0.35), M.lime, 0.15, { edges: true });
-      // three lancets (the middle one a little taller) with a sill, and the star rose above
+      // three lancets (the middle one a little taller) with a sill, and a rose window above: stone ring, eight spokes, hub
       [[-2.0, 6.0], [0, 6.6], [2.0, 6.0]].forEach(([dx, h]) => { p(dx, 11.4, arch(1.3, h, 0.1), M.dark, 0.08); p(dx, 11.4, archFrame(1.3, h, 0.18, 0.15), M.lime, 0.14); });
       p(0, 11.2, box(6.0, 0.35, 0.3), M.shade, 0.15);
       p(0, 20.0, ring(1.15, 1.45, 16), M.lime, 0.12);
       p(0, 20.0, new T.CircleGeometry(1.15, 16), M.dark, 0.09);
-      p(0, 20.0, star(1.0, 0.08), M.lime, 0.12);
+      for (let k = 0; k < 4; k++) p(0, 20.0, box(0.14, 2.3, 0.1), M.lime, 0.12, { rz: k * Math.PI / 4 });
+      p(0, 20.0, new T.CircleGeometry(0.3, 10), M.lime, 0.13);
     });
     B.add(box(56.5, 0.45, 0.35), M.shade, wx + sd * 0.12, 6.9, -0.2, ry);             // string course above the small windows
     // cornice, corbel table and parapet with a small blind arcade along the roof edge
