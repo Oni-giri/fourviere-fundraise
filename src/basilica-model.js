@@ -268,7 +268,7 @@ export function crossGeo() {
 export function buildFacade(B, M) {
   // all heights measured on the reference scan (porch floor ~3.6 m above the esplanade, arches spring at ~18 m)
   const fz = 30.2, FL = 3.6;                      // front plane of the façade wall, porch floor level
-  B.add(box(17, 30, 3), M.lime, 0, 15, fz - 1.5, 0, { edges: true });
+  B.add(box(17, 33, 3), M.lime, 0, 16.5, fz - 1.5, 0, { edges: true });
   // raised porch floor and the great flight of steps across the whole front, from the towers to the esplanade
   B.add(box(17.6, FL, 3.8), M.shade, 0, FL / 2, fz + 1.9, 0, { lo: 0 });
   const N = 22, run = 7.2 / N, rise = FL / N, z0 = 34.0;
@@ -325,25 +325,39 @@ export function buildFacade(B, M) {
     B.add(box(2.0, 0.5, 2.0), M.shade, cx, 17.75, pz + 0.5);
   });
   B.add(box(17.4, 0.6, 4.6), M.shade, 0, TOP + 1.9, fz + 1.9, 0, { edges: true });              // porch roof / balcony
-  // gallery of statues
-  const gz = fz + 2.2, GY = TOP + 2.2;
+  // gallery: nine narrow arched openings; the eight angels stand on pedestals in front of the piers between them
+  const gz = fz + 2.2, GY = TOP + 2.2, GP = 1.72;
   B.add(box(15.2, 5.4, 0.1), M.carve, 0, GY + 2.7, fz + 0.06, 0, { ao: 0.8 });
   const gal = new T.Shape(); gal.moveTo(-7.8, 0); gal.lineTo(7.8, 0); gal.lineTo(7.8, 5.4); gal.lineTo(-7.8, 5.4); gal.closePath();
-  for (let i = 0; i < 8; i++) { const cx = (i - 3.5) * 1.85, h = new T.Path(); h.moveTo(cx - 0.62, 0.45); h.lineTo(cx + 0.62, 0.45); h.lineTo(cx + 0.62, 3.6); h.absarc(cx, 3.6, 0.62, 0, Math.PI, false); h.lineTo(cx - 0.62, 0.45); gal.holes.push(h); }
+  for (let i = 0; i < 9; i++) { const cx = (i - 4) * GP, h = new T.Path(); h.moveTo(cx - 0.5, 0.45); h.lineTo(cx + 0.5, 0.45); h.lineTo(cx + 0.5, 3.9); h.absarc(cx, 3.9, 0.5, 0, Math.PI, false); h.lineTo(cx - 0.5, 0.45); gal.holes.push(h); }
   B.add(extrude(gal, 0.6, 6), M.lime, 0, GY, gz, 0, { edges: true });
   B.add(box(1.1, 5.4, 2.0), M.lime, -8.3, GY + 2.7, fz + 1.4); B.add(box(1.1, 5.4, 2.0), M.lime, 8.3, GY + 2.7, fz + 1.4);
-  const st = statueGeo(2.7);
-  for (let i = 0; i < 8; i++) B.add(st, M.lime, (i - 3.5) * 1.85, GY + 0.5, fz + 1.2, 0, { lo: 0.15 });
-  // cornice and the gable; its tympanum carries a sculpted group (the Virgin in the centre), crowned by a cross
-  const CY = GY + 5.6, GH = 6.2;
+  const st = statueGeo(2.9);
+  for (let k = 0; k < 8; k++) {
+    const sx = (k - 3.5) * GP, sz = gz + 0.55;
+    B.add(box(0.7, 0.5, 0.6), M.shade, sx, GY + 0.7, sz);                                        // pedestal on the pier
+    B.add(st, M.lime, sx, GY + 0.95, sz, 0, { lo: 0.15 });
+    [-1, 1].forEach((sd) => B.add(box(0.12, 1.9, 0.45), M.lime, sx + sd * 0.3, GY + 2.6, sz - 0.25, 0, { rz: sd * 0.12 }));   // folded wings
+  }
+  B.add(box(16.0, 0.4, 0.8), M.shade, 0, GY + 5.6, fz + 2.1);
+  // carved frieze of foliage above the gallery, then the cornice; the pediment above is low and wide
+  // (apex angle ≈ 125°), its tympanum filled with a sculpted group around the Virgin and Child in a niche
+  B.add(box(16.4, 1.9, 0.5), M.carve, 0, GY + 6.75, fz + 2.0, 0, { lo: 0.2 });
+  for (let k = 0; k < 18; k++) B.add(box(0.36, 1.2, 0.18), M.shade, -7.65 + k * 0.9, GY + 6.75, fz + 2.3);   // foliage motifs
+  const CY = GY + 7.95, GH = 4.3;
   B.add(box(17.6, 0.8, 3.2), M.shade, 0, CY, fz + 0.9, 0, { edges: true });
   B.add(tri(17.0, GH, 2.2), M.lime, 0, CY + 0.4, fz + 0.2, 0, { edges: true });
-  B.add(tri(12.4, GH * 0.68, 0.3), M.carve, 0, CY + 0.95, fz + 1.35, 0, { lo: 0.25 });
-  B.add(statueGeo(2.3), M.shade, 0, CY + 1.0, fz + 1.55, 0, { lo: 0.2 });
-  [[1.3, 1.7], [2.5, 1.3], [3.6, 0.9]].forEach(([dx, h]) => [-1, 1].forEach((sd) => B.add(statueGeo(h), M.shade, sd * dx, CY + 1.0, fz + 1.5, 0, { lo: 0.2 })));
+  const TW = 13.6, TH = GH * 0.74;
+  B.add(tri(TW, TH, 0.3), M.carve, 0, CY + 0.75, fz + 1.35, 0, { lo: 0.25 });
+  B.add(arch(1.3, 2.4, 0.2), M.shade, 0, CY + 0.8, fz + 1.45, 0, { ao: 0.85 });                   // niche
+  B.add(statueGeo(1.9), M.lime, 0, CY + 0.8, fz + 1.65, 0, { lo: 0.2 });                           // the Virgin and Child
+  [1.35, 2.3, 3.2, 4.1, 5.0, 5.8].forEach((dx) => {
+    const room = TH * (1 - dx / (TW / 2)) - 0.1;
+    [-1, 1].forEach((sd) => B.add(statueGeo(Math.max(0.5, room * 0.85)), M.lime, sd * dx, CY + 0.8, fz + 1.6, 0, { lo: 0.2 }));
+  });
   const sl = Math.atan2(GH, 8.5), L = Math.hypot(8.5, GH);
-  [-1, 1].forEach((sd) => B.add(box(L, 0.55, 2.6), M.shade, sd * 4.25, CY + 0.4 + GH / 2 + 0.25, fz + 0.25, 0, { rz: -sd * sl }));
-  [-1, 1].forEach((sd) => { B.add(box(0.8, 1.2, 0.8), M.lime, sd * 8.3, CY + 1.0, fz + 0.4); B.add(new T.ConeGeometry(0.4, 1.4, 4), M.lime, sd * 8.3, CY + 2.3, fz + 0.4, Math.PI / 4); });
+  [-1, 1].forEach((sd) => B.add(box(L, 0.6, 2.6), M.shade, sd * 4.25, CY + 0.4 + GH / 2 + 0.25, fz + 0.25, 0, { rz: -sd * sl }));
+  [-1, 1].forEach((sd) => { B.add(box(0.9, 1.0, 0.9), M.lime, sd * 8.4, CY + 0.9, fz + 0.4); B.add(new T.SphereGeometry(0.42, 7, 5), M.carve, sd * 8.4, CY + 1.0, fz + 0.95); });   // lion heads at the corners
   const ty = CY + 0.4 + GH;
   B.add(box(1.0, 1.0, 1.0), M.shade, 0, ty + 0.4, fz + 0.2);
   B.add(box(0.36, 2.8, 0.36), M.shade, 0, ty + 2.2, fz + 0.2); B.add(box(1.5, 0.36, 0.36), M.shade, 0, ty + 2.7, fz + 0.2);
@@ -369,17 +383,17 @@ export function buildNave(B, M) {
       const p = (dx, y, g, m, d, o) => B.add(g, m, wx + sd * d, y, wz + dx, ry, o);
       // crypt level: three small round-headed windows near the ground
       for (let k = -1; k <= 1; k++) { p(k * 3.0, 2.0, arch(0.8, 2.0, 0.1), M.dark, 0.02); p(k * 3.0, 2.0, archFrame(0.8, 2.0, 0.18, 0.16), M.shade, 0.08); }
-      // the bay window (measured on the scan): a ~7 m arch from 13.4 m to 25 m, five tall lights between colonnettes,
+      // the bay window (measured on the scan and aerial views): a ~7 m arch from 13.4 m to 25 m, three tall lights between colonnettes,
       // a transom of small arches and a carved rosette in the tympanum; a carved band under the sill
       p(0, 12.6, box(7.8, 1.2, 0.2), M.carve, 0.08, { lo: 0.2 });
       p(0, 13.4, arch(7.2, 11.6, 0.12), M.shade, 0.03, { ao: 0.88 });
       p(0, 13.4, archFrame(7.2, 11.6, 0.45, 0.35), M.lime, 0.15, { edges: true });
       p(0, 13.6, box(7.0, 0.4, 0.45), M.shade, 0.18);
-      for (let k = -2; k <= 2; k++) p(k * 1.3, 13.8, arch(0.95, 7.4, 0.1), M.dark, 0.08);
-      for (let k = 0; k < 4; k++) { const dx = (k - 1.5) * 1.3; p(dx, 13.8 + 3.5, cyl(0.1, 0.1, 7.0, 6), M.lime, 0.2); p(dx, 20.95, box(0.32, 0.3, 0.32), M.shade, 0.2); }
-      [-1, 1].forEach((o) => p(o * 3.2, 13.8 + 3.5, cyl(0.13, 0.13, 7.0, 6), M.lime, 0.2));
+      for (let k = -1; k <= 1; k++) p(k * 2.0, 13.8, arch(1.5, 7.4, 0.1), M.dark, 0.08);                 // three lights
+      [-1, 1].forEach((k) => { const dx = k * 1.0; p(dx, 13.8 + 3.5, cyl(0.12, 0.12, 7.0, 6), M.lime, 0.2); p(dx, 20.95, box(0.36, 0.3, 0.36), M.shade, 0.2); });
+      [-1, 1].forEach((o) => p(o * 3.05, 13.8 + 3.5, cyl(0.14, 0.14, 7.0, 6), M.lime, 0.2));
       p(0, 21.35, box(6.6, 0.3, 0.35), M.shade, 0.16);
-      for (let k = -2; k <= 2; k++) p(k * 1.3, 21.5, archFrame(0.95, 0.75, 0.12, 0.12), M.lime, 0.15);   // small arches over the lights
+      for (let k = -1; k <= 1; k++) p(k * 2.0, 21.5, archFrame(1.5, 0.95, 0.14, 0.12), M.lime, 0.15);   // small arches over the lights
       p(0, 23.5, ring(0.75, 1.0, 16), M.lime, 0.12);
       p(0, 23.5, new T.CircleGeometry(0.75, 16), M.carve, 0.09);
       for (let k = 0; k < 6; k++) p(0, 23.5, box(0.09, 1.4, 0.08), M.shade, 0.12, { rz: k * Math.PI / 6 });   // twelve petals
@@ -415,51 +429,69 @@ export function buildNave(B, M) {
 
 /* ---------- apse rotunda: arcaded podium, ring of tall columns, upper arches, green dome, St Michael ---------- */
 export function buildApse(B, M) {
-  const az = -36.5, back = (n, a0, a1) => { const out = []; for (let i = 0; i < n; i++) out.push(a0 + (a1 - a0) * (i + 0.5) / n); return out; };
-  // the rotunda is laid out at full radius and narrowed by k around its axis (measured on the reference scan)
-  const k = 0.8, A = (g, m, x, y, z, ry, o) => B.add(g, m, x * k, y, az + (z - az) * k, ry, Object.assign({}, o, { s: [k, 1, k] }));
-  const on = (g, m, r, th, y, o) => A(g, m, Math.sin(th) * r, y, az + Math.cos(th) * r, th, o);
-  // podium with a gallery of small arches
-  A(cyl(10.9, 11.2, 8, 28, 2), M.lime, 0, 4, az, 0, { edges: true });
-  back(13, Math.PI / 2 + 0.35, 3 * Math.PI / 2 - 0.35).forEach((th) => {
-    on(arch(1.5, 3.4, 0.1), M.dark, 10.98, th, 3.0);
-    on(archFrame(1.5, 3.4, 0.2, 0.2), M.shade, 11.0, th, 3.0);
-  });
-  A(cyl(11.5, 11.5, 0.6, 28), M.shade, 0, 8.3, az);
-  // main storey: drum, paired columns, tall framed windows
-  A(cyl(9.2, 9.2, 19, 28, 4), M.lime, 0, 18.1, az, 0, { edges: true });
-  const piers = back(8, Math.PI / 2 - 0.05, 3 * Math.PI / 2 + 0.05);
-  piers.forEach((th) => [-0.42, 0.42].forEach((o) => {
-    const x = Math.sin(th) * 9.75 + Math.cos(th) * o, z = az + Math.cos(th) * 9.75 - Math.sin(th) * o;
-    A(cyl(0.38, 0.42, 16.6, 10), M.lime, x, 8.6 + 8.3, z, 0, { lo: 0.05 });
-    A(box(0.95, 0.7, 0.95), M.shade, x, 25.5, z, th);
-  }));
-  for (let i = 0; i < piers.length - 1; i++) {
-    const th = (piers[i] + piers[i + 1]) / 2;
-    on(arch(2.2, 11.4, 0.1), M.dark, 9.22, th, 11.0);
-    on(archFrame(2.2, 11.4, 0.3, 0.25), M.shade, 9.3, th, 11.0);
-    on(new T.CircleGeometry(0.6, 10), M.dark, 9.21, th, 24.0);
+  // measured on the reference scan: a tall podium (r ≈ 8.8 m, up to 15 m) with an open gallery of small arches,
+  // a slender rotunda (r ≈ 6 m) from 15 m to 36 m, and a low green copper cone with a flat top for St Michael
+  const az = -36.0, back = (n, a0, a1) => { const out = []; for (let i = 0; i < n; i++) out.push(a0 + (a1 - a0) * (i + 0.5) / n); return out; };
+  const on = (g, m, r, th, y, o) => B.add(g, m, Math.sin(th) * r, y, az + Math.cos(th) * r, th, o);
+  const RP = 9.3, RD = 6.0, RV = RP / Math.cos(Math.PI / 8);
+  // podium (counted on the scan): an octagon with a flat face to the back; on each outer face a statue niche below and an
+  // open gallery of four small arches; the back face has a portal under a carved gable instead; flat pilasters on the corners
+  B.add(oct(RP, 14.6, 3), M.lime, 0, 7.3, az, 0, { edges: true });
+  for (let f = 2; f <= 6; f++) {
+    const th = f * Math.PI / 4;
+    if (f === 4) {
+      B.onFace(arch(2.0, 3.8, 0.1), M.dark, 0, az, RP + 0.02, th, 0);
+      B.onFace(archFrame(2.0, 3.8, 0.45, 0.4), M.carve, 0, az, RP + 0.1, th, 0, 0, { edges: true });
+      B.onFace(tri(4.2, 1.6, 0.4), M.carve, 0, az, RP + 0.15, th, 4.4);
+      B.onFace(box(2.6, 4.2, 0.35), M.carve, 0, az, RP + 0.12, th, 10.6, 0, { lo: 0.2 });        // carved cartouche
+      B.onFace(tri(3.2, 1.4, 0.35), M.carve, 0, az, RP + 0.12, th, 12.7);
+      [-2.6, 2.6].forEach((o) => { B.onFace(arch(1.1, 2.6, 0.1), M.shade, 0, az, RP + 0.03, th, 3.2, o, { ao: 0.85 }); B.onFace(statueGeo(2.0), M.lime, 0, az, RP + 0.25, th, 3.3, o); });
+    } else {
+      B.onFace(arch(1.2, 2.8, 0.1), M.shade, 0, az, RP + 0.03, th, 3.0, 0, { ao: 0.85 });
+      B.onFace(statueGeo(2.2), M.lime, 0, az, RP + 0.25, th, 3.1, 0);
+      for (let k = 0; k < 4; k++) { const o = (k - 1.5) * 1.35; B.onFace(arch(0.85, 2.3, 0.1), M.dark, 0, az, RP + 0.02, th, 9.1, o); }
+      for (let k = 0; k < 3; k++) B.onFace(cyl(0.11, 0.11, 2.0, 5), M.shade, 0, az, RP + 0.2, th, 10.1, (k - 1) * 1.35);
+    }
   }
-  A(cyl(10.2, 10.2, 1.2, 28), M.shade, 0, 26.4, az, 0, { edges: true });
-  A(cyl(10.5, 10.5, 0.5, 28), M.shade, 0, 27.25, az);
-  // upper storey of arches
-  A(cyl(8.9, 8.9, 5.2, 28), M.lime, 0, 30.1, az, 0, { lo: 0.2 });
-  back(16, Math.PI / 2 - 0.1, 3 * Math.PI / 2 + 0.1).forEach((th) => {
-    on(arch(1.3, 3.4, 0.1), M.dark, 8.92, th, 28.2);
-    on(archFrame(1.3, 3.4, 0.22, 0.2), M.shade, 8.98, th, 28.2);
-  });
-  A(cyl(9.5, 9.5, 0.7, 28), M.shade, 0, 33.05, az, 0, { edges: true });
-  A(cyl(9.2, 9.2, 0.8, 28), M.lime, 0, 33.8, az);
-  back(18, 0.2, Math.PI * 2 - 0.2).forEach((th) => on(new T.ConeGeometry(0.18, 1.0, 4), M.lime, 9.2, th, 34.7));
-  // low ribbed dome in dark bronze, a lantern, and the great St Michael slaying the dragon
-  const dome = new T.LatheGeometry([[8.4, 0], [8.0, 1.0], [6.9, 2.2], [5.0, 3.3], [2.6, 4.1], [1.1, 4.4], [0.001, 4.45]].map(([r, y]) => new T.Vector2(r, y)), 16);
-  A(dome, M.spire, 0, 34.1, az, 0, { lo: 0 });
-  for (let q = 0; q < 16; q++) { const th = q * Math.PI / 8; A(box(0.24, 0.24, 4.4), M.spire, Math.sin(th) * 6.3, 36.2, az + Math.cos(th) * 6.3, th, { rx: 0.62, lo: 0 }); }
-  B.add(cyl(1.1, 1.2, 1.6, 10), M.lime, 0, 39.2, az);
-  B.add(new T.ConeGeometry(1.35, 0.8, 10), M.spire, 0, 40.4, az);
-  B.add(cyl(0.6, 0.8, 1.0, 8), M.spire, 0, 41.2, az);
+  B.add(oct(RP + 0.3, 0.45), M.shade, 0, 8.7, az);
+  B.add(oct(RP + 0.45, 0.45), M.shade, 0, 12.4, az);
+  B.add(oct(RP + 0.45, 0.45), M.shade, 0, 14.6, az, 0, { edges: true });
+  B.add(oct(RP + 0.25, 0.9), M.carve, 0, 15.3, az);                                                 // balustrade
+  for (let f = 1; f <= 6; f++) {
+    const c = f * Math.PI / 4 + Math.PI / 8, vx = Math.sin(c) * (RV - 0.1), vz = az + Math.cos(c) * (RV - 0.1);
+    B.add(box(1.0, 15.6, 1.0), M.lime, vx, 7.8, vz, c, { lo: 0.1 });                                 // corner pilaster
+    B.add(box(1.2, 0.6, 1.2), M.carve, vx, 15.9, vz, c);
+  }
+  // rotunda (counted on the scan): 12 bays around, one every 30°, the three facing the nave are built against it;
+  // each bay a tall narrow window under a large round arch, a thick column at every junction, carved heads between the arches
+  B.add(cyl(RD, RD, 20.4, 24, 4), M.lime, 0, 15.2 + 10.2, az, 0, { edges: true });
+  B.add(cyl(RD + 0.35, RD + 0.4, 3.0, 24), M.lime, 0, 16.6, az);                                     // plinth
+  B.add(cyl(RD + 0.45, RD + 0.45, 0.35, 24), M.shade, 0, 18.0, az);
+  for (let k = 0; k < 12; k++) {
+    const th = k * Math.PI / 6, jt = th + Math.PI / 12;
+    const jx = Math.sin(jt) * (RD + 0.45), jz = az + Math.cos(jt) * (RD + 0.45);
+    if (Math.cos(jt) < 0.8) {
+      B.add(cyl(0.34, 0.38, 9.2, 8), M.lime, jx, 18.2 + 4.6, jz, 0, { lo: 0.05 });                  // column
+      B.add(new T.CylinderGeometry(0.6, 0.36, 0.8, 8), M.carve, jx, 27.8, jz);                     // capital
+      B.add(box(1.0, 0.4, 1.0), M.shade, jx, 28.4, jz, jt);
+      B.add(new T.SphereGeometry(0.42, 6, 4), M.carve, Math.sin(jt) * (RD + 0.3), 31.4, az + Math.cos(jt) * (RD + 0.3));   // carved head
+    }
+    if (Math.cos(th) > 0.75) continue;                                                                // bays against the nave
+    on(arch(1.0, 9.9, 0.1), M.dark, RD + 0.02, th, 18.9);
+    [-1, 1].forEach((o) => on(cyl(0.12, 0.12, 9.0, 6), M.shade, RD + 0.15, th + o * 0.1, 23.4));   // colonnettes framing the window
+    on(ring(0.45, 0.7, 12), M.carve, RD + 0.06, th, 29.6);                                           // carved roundel over it
+    on(archFrame(2.9, 1.5, 0.45, 0.45), M.carve, RD + 0.3, th, 28.6, { edges: true });               // the large arch
+  }
+  B.add(cyl(RD + 0.2, RD + 0.2, 1.4, 24), M.carve, 0, 33.4, az);                                    // carved frieze
+  B.add(cyl(RD + 0.6, RD + 0.45, 0.7, 24), M.shade, 0, 34.45, az, 0, { edges: true });
+  B.add(cyl(RD + 0.5, RD + 0.5, 0.6, 24), M.carve, 0, 35.1, az);
+  // low ribbed cone in green copper, with a flat top
+  const roof = new T.LatheGeometry([[RD + 0.75, 0], [RD + 0.6, 0.25], [1.7, 3.6], [1.7, 3.85], [0.001, 3.9]].map(([r, y]) => new T.Vector2(r, y)), 24);
+  B.add(roof, M.bronze, 0, 35.5, az, 0, { lo: 0 });
+  for (let q = 0; q < 24; q++) { const th = q * Math.PI / 12, rm = (RD + 0.6 + 1.7) / 2; B.add(box(0.14, 0.18, 5.6), M.bronze, Math.sin(th) * rm, 37.35, az + Math.cos(th) * rm, th, { rx: 0.63, lo: 0 }); }
+  B.add(cyl(1.5, 1.6, 0.5, 12), M.shade, 0, 39.65, az);
   // St Michael slaying the dragon (about 10 m with his spear), facing the city (−z)
-  const mb = 41.7, MS = (geo, x, y, z, o) => B.add(geo, M.spire, x, mb + y, az + z, 0, Object.assign({ lo: 0 }, o));
+  const mb = 39.9, MS = (geo, x, y, z, o) => B.add(geo, M.spire, x, mb + y, az + z, 0, Object.assign({ lo: 0 }, o));
   MS(new T.SphereGeometry(1.0, 8, 6), 0, 0.55, 0.1, { s: [1.3, 0.55, 1.1] });                                   // the dragon: coiled body
   MS(new T.ConeGeometry(0.35, 1.4, 6), 0.2, 0.8, -1.1, { rx: -1.3 });                                          //   its head, snarling forward
   [-1, 1].forEach((sd) => {
