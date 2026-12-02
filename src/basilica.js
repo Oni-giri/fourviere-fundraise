@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildScenery } from './scenery.js';
 import { TIERS, pickTier, gpuPenalty, lower, prefersReducedMotion } from './quality.js';
-import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, TOWER } from './basilica-model.js';
+import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, stoneGroupGeo, TOWER } from './basilica-model.js';
 
 /*
  * Basilica — the 3D view of Notre-Dame de Fourvière used by the donation page.
@@ -130,31 +130,30 @@ export class Basilica {
     // sun shadows: one tight orthographic shadow camera around the building, rendered once (the building is static)
     this.bbox = bbox; this.sunAz = this.sunGoal = this.sunAzFor(this.props.tower || 0); this.fitShadow();
 
-    // fundable stones: 4 towers x 8 faces x 5 rows x 3 cols, one instanced mesh laid on the real octagonal shafts
-    const n = 4 * 8 * 5 * 3;
-    const inst = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), n);
-    const d = new T.Object3D(); const meta = []; let i = 0;
-    this.baseM = [];
+    // fundable stones: 4 towers x 8 faces x 5 rows x 3 cols, laid in running bond on the octagonal shafts of every tower.
+    // Each stone is a group of two blocks (see stoneGroupGeo); cells 1–2 of a face share one instanced mesh, the
+    // corner cell (its upper block is a quoin wrapping the corner) another. Only the chosen tower shows its states.
+    const a0 = this.apothem(0), stoneMat = new T.MeshLambertMaterial({ color: 0xF4EFE5 });
+    this.stoneMat = stoneMat;
+    const stones = [new T.InstancedMesh(stoneGroupGeo(a0, false), stoneMat, 4 * 8 * 5 * 2), new T.InstancedMesh(stoneGroupGeo(a0, true), stoneMat, 4 * 8 * 5)];
+    const d = new T.Object3D(); const meta = []; const cnt = [0, 0];
     this.towersPos().forEach(([x, z], t) => {
-      const apo = this.apothem(t), fw = 2 * apo * Math.tan(Math.PI / 8), cw = fw / 3, ap = apo + 0.05;
+      const apo = this.apothem(t), k0 = apo / a0, cw = 2 * apo * Math.tan(Math.PI / 8) / 3;
       for (let f = 0; f < 8; f++) {
         const th = f * Math.PI / 4, s = Math.sin(th), c0 = Math.cos(th);
         for (let rr = 0; rr < 5; rr++) for (let c = 0; c < 3; c++) {
-          const off = (c - 1) * cw, y = this.rowY(rr);
-          const px = x + s * ap + c0 * off, pz = z + c0 * ap - s * off;
-          d.position.set(px, y, pz); d.rotation.set(0, th, 0); d.scale.set(cw - 0.08, 2.6, 0.06); d.updateMatrix();
-          inst.setMatrixAt(i, d.matrix); this.baseM.push(d.matrix.clone());
-          const k = f * 3 + c;
-          meta.push({ t, p: [px, y, pz], n: [s, c0], id: 'ABCDE'[rr] + (k + 1), base: ((Math.imul(rr * 97 + k * 31 + t * 7919 + 13, 2654435761) >>> 0) % 100) < 25 });
-          i++;
+          const off = (c - 1) * cw, y = this.rowY(rr), mi = c === 2 ? 1 : 0, j = cnt[mi]++;
+          const px = x + s * apo + c0 * off, pz = z + c0 * apo - s * off;
+          d.position.set(px, y, pz); d.rotation.set(0, th, 0); d.scale.set(k0, 1, k0); d.updateMatrix();
+          stones[mi].setMatrixAt(j, d.matrix);
+          const k = f * 3 + c, h = (Math.imul(rr * 131 + k * 17 + t * 613 + 5, 2654435761) >>> 0) / 4294967296;
+          meta.push({ t, p: [px + s * 0.05, y, pz + c0 * 0.05], n: [s, c0], id: 'ABCDE'[rr] + (k + 1), m: mi, j, v: 0.955 + 0.06 * h,
+            base: ((Math.imul(rr * 97 + k * 31 + t * 7919 + 13, 2654435761) >>> 0) % 100) < 25 });
         }
       }
     });
-    this.zeroM = new T.Matrix4().makeScale(0, 0, 0);
-    inst.setColorAt(0, new T.Color(0xffffff));
-    inst.receiveShadow = true;
-    scene.add(inst);
-    this.inst = inst; this.meta = meta; this.T = T;
+    stones.forEach((s) => { s.setColorAt(0, new T.Color(0xffffff)); s.receiveShadow = true; s.castShadow = false; s.frustumCulled = false; s.matrixAutoUpdate = false; scene.add(s); });
+    this.stones = stones; this.meta = meta; this.T = T;
     // --- selection FX: light ray from the sky, glow halo, warm local light ---
     const gc = document.createElement('canvas'); gc.width = gc.height = 128;
     const g2 = gc.getContext('2d'); const gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -246,7 +245,7 @@ export class Basilica {
       const w = calm ? 0.5 + 0.12 * Math.sin(now / 900) : 0.5 + 0.5 * Math.sin(now / 260);   // gold pulse (calmer with reduced motion)
       pC.copy(pA).lerp(pB, w);
       const pulsing = (this.selIdx && this.selIdx.length > 0) || !!this.props.selSpire;
-      if (this.selIdx && this.selIdx.length) { this.selIdx.forEach((i) => this.inst.setColorAt(i, pC)); this.inst.instanceColor.needsUpdate = true; }
+      if (this.selIdx && this.selIdx.length) { this.selIdx.forEach((i) => { const m = this.meta[i]; this.stones[m.m].setColorAt(m.j, pC); }); this.stones.forEach((s) => { s.instanceColor.needsUpdate = true; }); }
       if (this.props.selSpire) { const sp = this.spires[this.props.tower || 0]; if (sp) sp.material.color.copy(pC); }
       this.fxOp += (this.fxGoal - this.fxOp) * 0.06;
       const tNow = now / 1000 * (calm ? 0.35 : 1);
@@ -420,17 +419,17 @@ export class Basilica {
   }
   paint() {
     const T = this.T, sel = this.props.sel, tw = this.props.tower || 0, mine = this.props.mine || {};
-    const cSel = new T.Color(0xD4A72C), cTaken = new T.Color(0x2382C8), cFree = new T.Color(0xFFFFFF), cDim = new T.Color(0xE9E3D6);
+    // free stones keep their stone colour (± a little per block), adopted ones take a soft blue wash, the chosen one turns gold
+    const cSel = new T.Color(0xD4A72C), cTaken = new T.Color(0xA8C6E8), c = new T.Color();
     this.selIdx = [];
     this.meta.forEach((m, i) => {
       const taken = m.base || !!mine[m.t + m.id];
       const on = m.t === tw && ((sel && sel === m.id) || (this.props.selRow && m.id[0] === this.props.selRow && !taken));
       if (on) this.selIdx.push(i);
-      const c = on ? cSel : taken ? cTaken : (m.t === tw ? cFree : cDim);
-      this.inst.setMatrixAt(i, m.t === tw ? this.baseM[i] : this.zeroM);
-      this.inst.setColorAt(i, c);
+      if (on) c.copy(cSel); else if (taken && m.t === tw) c.copy(cTaken).multiplyScalar(m.v); else c.setScalar(m.v);
+      this.stones[m.m].setColorAt(m.j, c);
     });
-    this.inst.instanceColor.needsUpdate = true; this.inst.instanceMatrix.needsUpdate = true;
+    this.stones.forEach((s) => { s.instanceColor.needsUpdate = true; });
     this.spires.forEach((o, t) => { o.visible = !!this.props.selSpire && t === tw; });
     this.crossMats.forEach((cm, t) => { const on = !!this.props.selSpire && t === tw; cm.color.set(on ? 0xFFE9A8 : 0x2A3644); cm.emissive.set(on ? 0xC9932A : 0x000000); });
     this.placeFx();

@@ -138,6 +138,7 @@ export function makeMaterials() {
     lime: L(0xF7F3EA),        // sunlit Villebois limestone, warm white
     shade: L(0xEEE7DA),       // mouldings, cornices, slightly deeper
     carve: L(0xE2D8C6),       // carved / relief panels
+    mortar: L(0xCFC6B7),      // recessed joints between the shaft's masonry blocks
     dark: L(0x3B4655),        // openings, glass, louvres
     granite: L(0x7C8590),     // porch columns
     slate: L(0x58636F),
@@ -164,9 +165,8 @@ export function buildTower(B, M, x, z, a) {
   }
   B.add(oct(a * 1.22, 0.4), M.shade, x, 10.9, z);
   B.add(oct(a * 1.28, 0.6), M.shade, x, 11.3, z, 0, { edges: true });
-  // plain shaft (the fundable stones are laid on it), slender corner rolls give it verticality
-  B.add(oct(a, TOWER.shaftTop - TOWER.baseTop, 4), M.lime, x, (TOWER.shaftTop + TOWER.baseTop) / 2, z, 0, { lo: 0.18 });
-  for (let f = 0; f < 8; f++) { const [vx, vz] = vtx(a, f); B.add(cyl(0.13, 0.13, TOWER.shaftTop - TOWER.baseTop, 5), M.shade, vx, (TOWER.shaftTop + TOWER.baseTop) / 2, vz, 0, { lo: 0.2 }); }
+  // shaft: its surface is the mortar bed of the masonry courses (the fundable stones are laid on it, see stoneGroupGeo)
+  B.add(oct(a, TOWER.shaftTop - TOWER.baseTop, 4), M.mortar, x, (TOWER.shaftTop + TOWER.baseTop) / 2, z, 0, { lo: 0.18 });
   // corniche above row A
   B.add(oct(a * 1.06, 0.45), M.shade, x, 26.52, z);
   B.add(oct(a * 1.12, 0.5), M.shade, x, 27.0, z, 0, { edges: true });
@@ -212,6 +212,35 @@ export function buildTower(B, M, x, z, a) {
   B.add(new T.SphereGeometry(0.22, 6, 4), M.bronze, x, TOWER.spireTop, z);
   return [x, z];
 }
+/*
+ * Masonry of the shaft band. One fundable stone = a group of two blocks in running bond:
+ * a block of the lower course right on its cell, and the block of the upper course shifted by half a block.
+ * For the last cell of a face (c = 2) the upper block wraps around the octagon's corner as a quoin.
+ * Geometry is in the cell's frame: origin on the shaft surface at the cell centre / row centre, +z outward.
+ * a = apothem it is built for (other apothems: scale x/z by a2 / a in the instance matrix).
+ */
+export const STONE = { rowH: 2.73, gap: 0.075, depth: 0.11 };
+export function stoneGroupGeo(a, corner) {
+  const cw = 2 * a * Math.tan(Math.PI / 8) / 3, ch = STONE.rowH / 2, g = STONE.gap, d = STONE.depth;
+  // block without its back face (it sits on the shaft), x0..x1 along the face, y0..y1
+  const blk = (x0, x1, y0, y1, m) => {
+    const b = new T.BoxGeometry(x1 - x0, y1 - y0, d); b.translate((x0 + x1) / 2, (y0 + y1) / 2, d / 2);
+    b.setIndex(Array.from(b.index.array.slice(0, 30))); strip(b);
+    const nb = b.toNonIndexed(); b.dispose(); if (m) nb.applyMatrix4(m); return nb;
+  };
+  const lo = [-ch + g / 2, -g / 2], up = [g / 2, ch - g / 2], parts = [blk(-cw / 2 + g / 2, cw / 2 - g / 2, lo[0], lo[1])];
+  if (!corner) parts.push(blk(g / 2, cw - g / 2, up[0], up[1]));
+  else {
+    const e = 0.06;                                   // overlap past the corner closes the notch between the two halves
+    parts.push(blk(g / 2, cw / 2 + e, up[0], up[1]));
+    // the other half lies on the next face: built in that face's frame, then turned π/4 about the tower axis
+    const m = new T.Matrix4().makeTranslation(-cw, 0, -a).multiply(new T.Matrix4().makeRotationY(Math.PI / 4)).multiply(new T.Matrix4().makeTranslation(0, 0, a));
+    parts.push(blk(-1.5 * cw - e, -cw - g / 2, up[0], up[1], m));
+  }
+  const out = mergeGeometries(parts); parts.forEach((p) => p.dispose()); out.computeBoundingSphere();
+  return out;
+}
+
 // outline (radius, height) of the bronze spire, used for the gold highlight shell
 export const spireProfile = () => [[0.001, TOWER.spireBot - 0.2], [1.35, TOWER.spireBot - 0.2], [1.35, 48.5], [0.95, 48.5], [0.6, 50.1], [0.58, 50.6], [0.06, TOWER.spireTop], [0.22, TOWER.spireTop + 0.1], [0.001, TOWER.spireTop + 0.25]];
 // the tower cross is its own mesh so it can light up when the spire is the chosen gift
