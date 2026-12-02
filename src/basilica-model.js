@@ -18,8 +18,8 @@ export const TOWER = {
   shaftTop: 26.3,     // plain octagonal shaft (fundable stone rows A–E sit on 12.35 … 26.0)
   belfryBot: 32.6,
   belfryTop: 44.0,
-  crownTop: 47.4,     // top of the crenellated crown
-  spireBot: 46.7,
+  crownTop: 48.0,     // top of the crenellated crown
+  spireBot: 47.2,
   spireTop: 54.6,
   crossBar: 56.6,
   crossTop: 57.9,
@@ -200,17 +200,19 @@ export function buildTower(B, M, x, z, a) {
     B.onFace(archFrame(fw - 0.5, 9.6, 0.22, 0.2), M.shade, x, z, ab + 0.08, th, 33.4);      // outer arch, face wide
     B.onFace(box(ow + 0.5, 1.0, 0.3), M.carve, x, z, ab + 0.12, th, 34.1);                  // pierced balustrade
   }
-  // crown: arched frieze, a ring of corbels and the crenellated parapet, flaring out over the belfry
-  B.add(oct(a * 0.98, 0.5), M.shade, x, 44.25, z, 0, { edges: true });
-  corbels(a * 0.98, 44.85, 5, 0.2, 0.7);
-  B.add(oct(a * 1.0, 0.7), M.lime, x, 44.85, z);
-  B.add(oct(a * 1.1, 0.45), M.shade, x, 45.45, z, 0, { edges: true });
-  B.add(oct(a * 1.08, 1.05), M.lime, x, 46.15, z, 0, { lo: 0.2 });
-  const cw = 2 * a * 1.08 * Math.tan(Math.PI / 8);
+  // crown: flares out over the belfry on stepped corbels (an octagonal frustum), then the crenellated parapet
+  const K = Math.cos(Math.PI / 8), frust = (a0, a1, h) => { const g = new T.CylinderGeometry(a1 / K, a0 / K, h, 8, 1); g.rotateY(Math.PI / 8); return g; };
+  const A0 = a * 0.98, A1 = a * 1.24;
+  B.add(oct(A0, 0.45), M.shade, x, 44.2, z, 0, { edges: true });
+  B.add(frust(A0, A1, 1.5), M.lime, x, 45.15, z, 0, { edges: true, ao: 0.92 });
+  for (let i = 0; i < 3; i++) corbels(A0 + (A1 - A0) * (i + 0.5) / 3 - 0.1, 44.65 + i * 0.5, 5, 0.22, 0.45);     // stepped corbels
+  B.add(oct(A1 + 0.06, 0.4), M.shade, x, 46.1, z, 0, { edges: true });
+  B.add(oct(A1, 1.0), M.lime, x, 46.8, z, 0, { lo: 0.2 });
+  const cw = 2 * A1 * Math.tan(Math.PI / 8);
   for (let f = 0; f < 8; f++) {
-    const th = f * Math.PI / 4, [vx, vz, c] = vtx(a * 1.08, f);
-    for (let k = 0; k < 3; k++) B.onFace(box(cw / 6, 0.75, 0.42), M.lime, x, z, a * 1.08 - 0.21, th, 47.05, (k - 1) * cw / 3);   // merlons
-    B.add(box(0.6, 1.0, 0.6), M.lime, vx, 47.15, vz, c);                                                                       // corner merlon
+    const th = f * Math.PI / 4, [vx, vz, c] = vtx(A1, f);
+    for (let k = 0; k < 3; k++) B.onFace(box(cw / 6, 0.75, 0.42), M.lime, x, z, A1 - 0.21, th, 47.65, (k - 1) * cw / 3);   // merlons
+    B.add(box(0.65, 1.0, 0.65), M.lime, vx, 47.75, vz, c);                                                                  // corner merlon
   }
   // low bronze roof inside the crown and the slender needle spire with its cross
   B.add(new T.ConeGeometry(a * 0.62, 2.0, 8), M.bronze, x, TOWER.spireBot + 1.0, z, Math.PI / 8);
