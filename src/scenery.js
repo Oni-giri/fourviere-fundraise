@@ -22,6 +22,12 @@ function bake(geo, hex, x, y, z, rx, ry, rz) {
   }
   return g;
 }
+// the steep flanks of the hill are wooded (darker green), fading back to the plain at the bottom
+function wooded(g) {
+  const pos = g.attributes.position, col = g.attributes.color, a = new T.Color(0xBFCDA8), b = new T.Color(0x7E9A68), c = new T.Color();
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), k = Math.min(1, Math.max(0, (-y - 20) / 14)) * (1 - Math.min(1, Math.max(0, (-y - 88) / 10)) * 0.5); c.copy(a).lerp(b, k); col.setXYZ(i, c.r, c.g, c.b); }
+  return g;
+}
 function join(parts, mat, scene, shadows) {
   const g = mergeGeometries(parts); parts.forEach((p) => p.dispose());
   const m = new T.Mesh(g, mat); m.receiveShadow = !!shadows; m.matrixAutoUpdate = false; scene.add(m); return m;
@@ -53,7 +59,7 @@ export function buildScenery(scene, q) {
   // ground that receives the sun shadows: hill, lawn, paved footprint, esplanade, belvedere terrace
   const TA = Math.PI / 2 + 0.25, TL = Math.PI - 0.5, TR = 19;
   const ground = [
-    bake(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)).reverse(), 64), 0xBFCDA8, HX, -0.06, HZ),
+    wooded(bake(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)).reverse(), 64), 0xBFCDA8, HX, -0.06, HZ)),
     bake(new T.CircleGeometry(70, 64), 0xD9DFCB, HX, -0.04, HZ, H),
     bake(new T.PlaneGeometry(62, 104), PAVING, 4, 0, -2, H),
     bake(new T.PlaneGeometry(64, 30), PAVING, 0, 0.01, 60, H),
@@ -96,6 +102,14 @@ export function buildScenery(scene, q) {
     trees.setMatrixAt(placed, tmp.matrix); trees.setColorAt(placed, greens[Math.floor(rnd() * greens.length)]); placed++;
   }
   trees.count = placed; trees.matrixAutoUpdate = false; scene.add(trees);
+  // woods on the steep flanks of the hill: smaller, coarser trees (seen from afar: entrance, overview)
+  const nF = q.flankTrees, flank = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), trees.material, nF);
+  for (let i = 0; i < nF; i++) {
+    const a = rnd() * Math.PI * 2, r = 128 + rnd() * 98, tx = HX + Math.sin(a) * r, tz = HZ + Math.cos(a) * r, sc = 3.5 + rnd() * 3;
+    tmp.position.set(tx, hillY(r) + sc * 0.6, tz); tmp.scale.set(sc * (0.9 + rnd() * 0.3), sc * (0.8 + rnd() * 0.4), sc * (0.9 + rnd() * 0.3)); tmp.rotation.set(0, rnd() * 6.28, 0); tmp.updateMatrix();
+    flank.setMatrixAt(i, tmp.matrix); flank.setColorAt(i, greens[Math.floor(rnd() * greens.length)]);
+  }
+  flank.matrixAutoUpdate = false; scene.add(flank);
   // soft contact shadow under the building (stays on every tier; on 'low' it is the only shadow)
   const sc2 = document.createElement('canvas'); sc2.width = sc2.height = 128; const s2 = sc2.getContext('2d');
   const sgr = s2.createRadialGradient(64, 64, 8, 64, 64, 64); sgr.addColorStop(0, 'rgba(40,48,60,.2)'); sgr.addColorStop(0.6, 'rgba(40,48,60,.09)'); sgr.addColorStop(1, 'rgba(40,48,60,0)');
@@ -125,11 +139,11 @@ export function buildScenery(scene, q) {
 function buildLyon(scene, q, hillY, HX, HZ) {
   let seed = 101; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const Y0 = -98;
-  const riverZ = (x) => -262 + 26 * Math.sin(x / 160 + 0.6) + 10 * Math.sin(x / 61);
+  const riverZ = (x) => -345 + 26 * Math.sin(x / 160 + 0.6) + 10 * Math.sin(x / 61);
   // house: a gabled block 1 × 1 × 1 (+ roof 0.4), walls cream, roof terracotta, base at y = 0
   const hs = new T.Shape(); hs.moveTo(-0.5, 0); hs.lineTo(0.5, 0); hs.lineTo(0.5, 1); hs.lineTo(0, 1.4); hs.lineTo(-0.5, 1); hs.closePath();
   const hg0 = new T.ExtrudeGeometry(hs, { depth: 1, bevelEnabled: false }); hg0.translate(0, 0, -0.5);
-  const hg = hg0.toNonIndexed(); hg0.dispose(); ['uv', 'uv1'].forEach((a) => hg.deleteAttribute(a)); hg.clearGroups();
+  const hg = hg0.index ? hg0.toNonIndexed() : hg0; if (hg !== hg0) hg0.dispose(); ['uv', 'uv1'].forEach((a) => hg.deleteAttribute(a)); hg.clearGroups();
   { const pos = hg.attributes.position, nrm = hg.attributes.normal, col = new Float32Array(pos.count * 3), wall = new T.Color(0xEDE3D1), roof = new T.Color(0xC27A55);
     for (let i = 0; i < pos.count; i += 3) { const c = nrm.getY(i) > 0.3 ? roof : wall; for (let k = 0; k < 3; k++) { col[(i + k) * 3] = c.r; col[(i + k) * 3 + 1] = c.g; col[(i + k) * 3 + 2] = c.b; } }
     hg.setAttribute('color', new T.BufferAttribute(col, 3)); }
@@ -140,11 +154,11 @@ function buildLyon(scene, q, hillY, HX, HZ) {
   let n = 0, guard = 0;
   while (n < q.roofs && guard++ < q.roofs * 6) {
     // denser towards the city centre across the river (−z), sparser on the far sides
-    const a = rnd() * Math.PI * 2, r = 238 + Math.pow(rnd(), 0.9) * 520;
+    const a = rnd() * Math.PI * 2, r = 236 + Math.pow(rnd(), 1.3) * 330;
     const x = HX + Math.sin(a) * r, z = HZ + Math.cos(a) * r;
-    if (z > -200 && rnd() < 0.6) continue;
+    if (z > -60 && rnd() < 0.65) continue;
     if (Math.abs(z - riverZ(x)) < 26) continue;
-    const blockYaw = Math.round(x / 90 + z / 130) * 0.35, w = 4 + rnd() * 6, d = 5 + rnd() * 7, h = 5 + rnd() * 8;
+    const blockYaw = Math.round(x / 90 + z / 130) * 0.35, w = 7 + rnd() * 9, d = 7 + rnd() * 8, h = 7 + rnd() * 10;
     tmp.position.set(x, Y0, z); tmp.rotation.set(0, blockYaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0); tmp.scale.set(w, h, d); tmp.updateMatrix();
     houses.setMatrixAt(n, tmp.matrix); houses.setColorAt(n, tints[Math.floor(rnd() * tints.length)]); n++;
     if (lights.length / 3 < q.cityLights) lights.push(x + (rnd() - 0.5) * w, Y0 + h * 1.4 + 1, z + (rnd() - 0.5) * d);

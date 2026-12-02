@@ -7,9 +7,9 @@
 export const TIERS = {
   //          pixel-ratio cap | sun shadow map [desktop, compact] (0 = off) | MSAA | particles | trees | mist sprites
   //          | Lyon below the hill: roofs, night lights | pigeons
-  high:   { dpr: 2,    shadow: [2048, 1024], aa: 'all',     soft: true,  sparks: 240, aura: 220, trees: 150, treeDetail: 1, mist: 8, mergeAll: false, roofs: 1500, cityLights: 1400, birds: 7 },
-  medium: { dpr: 1.5,  shadow: [1024, 512],  aa: 'desktop', soft: false, sparks: 160, aura: 140, trees: 100, treeDetail: 1, mist: 8, mergeAll: false, roofs: 1000, cityLights: 900,  birds: 6 },
-  low:    { dpr: 1.25, shadow: [0, 0],       aa: 'none',    soft: false, sparks: 90,  aura: 80,  trees: 60,  treeDetail: 0, mist: 4, mergeAll: true,  roofs: 350,  cityLights: 400,  birds: 0 },
+  high:   { dpr: 2,    shadow: [2048, 1024], aa: 'all',     soft: true,  sparks: 240, aura: 220, trees: 150, treeDetail: 1, flankTrees: 320, mist: 8, mergeAll: false, roofs: 1500, cityLights: 1400, birds: 7 },
+  medium: { dpr: 1.5,  shadow: [1024, 512],  aa: 'desktop', soft: false, sparks: 160, aura: 140, trees: 100, treeDetail: 1, flankTrees: 220, mist: 8, mergeAll: false, roofs: 1000, cityLights: 900,  birds: 6 },
+  low:    { dpr: 1.25, shadow: [0, 0],       aa: 'none',    soft: false, sparks: 90,  aura: 80,  trees: 60,  treeDetail: 0, flankTrees: 90,  mist: 4, mergeAll: true,  roofs: 350,  cityLights: 400,  birds: 0 },
 };
 const ORDER = ['low', 'medium', 'high'];
 

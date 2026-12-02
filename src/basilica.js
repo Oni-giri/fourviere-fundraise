@@ -24,18 +24,21 @@ export class Basilica {
   invalidate() { this.needs = true; if (!this.raf && this.visible && !this.disposed && this.tick) this.raf = requestAnimationFrame(this.tick); }
   setState(o, cb) { Object.assign(this.state, o); if (this.onState) this.onState(Object.assign({}, this.state)); if (cb) cb(); }
   update(p) { Object.assign(this.props, p); this.sync(); }
-  zoomIn() { this.zoom(0.8); }
-  zoomOut() { this.zoom(1.25); }
-  toggleOverview() { this.setState({ overview: !this.state.overview }); this.sync(); }
+  zoomIn() { this.cancelEntrance(); this.zoom(0.8); }
+  zoomOut() { this.cancelEntrance(); this.zoom(1.25); }
+  toggleOverview() { this.cancelEntrance(); this.stopFly(); this.setState({ overview: !this.state.overview }); this.sync(); }
   // night mode: the basilica lit up as for the 8 December illuminations (smooth ~1 s transition)
-  toggleNight() { this.setState({ night: !this.state.night }); this.nightGoal = this.state.night ? 1 : 0; this.nightTs = 0; this.invalidate(); }
+  toggleNight() { this.cancelEntrance(); this.setState({ night: !this.state.night }); this.nightGoal = this.state.night ? 1 : 0; this.nightTs = 0; this.invalidate(); }
   recenter() {
+    this.cancelEntrance(); this.stopFly();
     const go = () => { const P = this.props; if (P.sel || P.selRow || P.selSpire) this.focusSel(); else this.focus(); };
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
     go(); this.invalidate();
   }
   dispose() {
     cancelAnimationFrame(this.raf);
+    if (this.io2) this.io2.disconnect();
+    clearTimeout(this.birdTimer);
     if (this.io) this.io.disconnect();
     if (this.onVis) document.removeEventListener('visibilitychange', this.onVis);
     if (this.ro) this.ro.disconnect();
@@ -60,7 +63,11 @@ export class Basilica {
     const look = L.sel !== P.sel || L.selRow !== P.selRow || !!L.selSpire !== !!P.selSpire || L.mineKey !== mineKey || L.tower !== P.tower;
     const refocus = L.focusKey !== P.focusKey && !!P.focusKey;
     this.last = { tower: P.tower, overview: this.state.overview, sel: P.sel, selRow: P.selRow, selSpire: !!P.selSpire, mineKey: mineKey, focusKey: P.focusKey };
+    if ((towerOrView || refocus) && L.tower !== undefined) this.cancelEntrance();
+    // switching towers: sweep around the building instead of cutting straight across it
+    const sweep = L.tower !== undefined && L.tower !== P.tower && !this.state.overview && !L.overview && !this.reduce;
     if (towerOrView) this.focus();
+    if (sweep) this.flyFrom(this.cam.position, this.look, 1700, 'sweep');
     if (look) this.paint();
     if (refocus) this.focusSel();
     this.invalidate();
@@ -81,7 +88,7 @@ export class Basilica {
     this.adaptOn = pick.auto; this.steps = 0; this.sampled = 0; this.frames = [];
     this.reduce = prefersReducedMotion();
     this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-    this.onMq = () => { this.reduce = prefersReducedMotion(); this.setSparkCounts(); this.invalidate(); };
+    this.onMq = () => { this.reduce = prefersReducedMotion(); this.setSparkCounts(); if (this.reduce) { this.cancelEntrance(); this.stopBirds(); } else this.scheduleBirds(8000); this.invalidate(); };
     if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
     r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1));
     r.shadowMap.enabled = this.shadowSize > 0; r.shadowMap.type = q.soft ? T.PCFSoftShadowMap : T.PCFShadowMap;
@@ -204,8 +211,10 @@ export class Basilica {
     this.bgA = this.fogA[0].clone(); this.bgB = this.fogB[0].clone();
     this.spot = new T.PointLight(0xfff0d0, 0, 12, 1.5); scene.add(this.spot);
     this.fxOp = 0; this.fxGoal = 0;
+    // pigeons: an occasional small flock circling the towers (high / medium tiers only, never with reduced motion)
+    if (q.birds > 0) this.buildBirds(q.birds);
     // camera state
-    this.az = 0.6; this.el = 0.45; this.dist = 160; this.tgt = new T.Vector3(0, 20, 0);
+    this.az = 0.6; this.el = 0.45; this.dist = 160; this.tgt = new T.Vector3(0, 20, 0); this.look = new T.Vector3(0, 20, 0); this.fly = null;
     this.focus(true);
     this.paint();
     // resize
@@ -216,7 +225,7 @@ export class Basilica {
     // mouse: left-button drag rotates and tilts; the wheel zooms only with Ctrl/⌘ held or once the view has been clicked
     const pts = new Map(); let downAt = null, moved = 0, pinch = 0;
     this.engaged = false;
-    const onDown = (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; this.engaged = true; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; cv.style.cursor = 'grabbing'; };
+    const onDown = (e) => { this.cancelEntrance(); this.stopFly(); if (e.pointerType === 'mouse' && e.button !== 0) return; this.engaged = true; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; cv.style.cursor = 'grabbing'; };
     const onMove = (e) => {
       if (!pts.has(e.pointerId)) return;
       const [px, py] = pts.get(e.pointerId); const dx = e.clientX - px, dy = e.clientY - py;
@@ -236,7 +245,7 @@ export class Basilica {
       pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; cv.style.cursor = 'grab';
       downAt = null;
     };
-    const onWheel = (e) => { if (!(e.ctrlKey || e.metaKey || this.engaged)) return; e.preventDefault(); this.zoom(1 + e.deltaY * 0.001, true); };
+    const onWheel = (e) => { this.cancelEntrance(); if (!(e.ctrlKey || e.metaKey || this.engaged)) return; e.preventDefault(); this.zoom(1 + e.deltaY * 0.001, true); };
     const onLeave = () => { if (!pts.size) this.engaged = false; };
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp);
@@ -275,14 +284,18 @@ export class Basilica {
       }
       // ease the sun towards its angle for the chosen tower; the shadow map is only re-rendered while it moves
       if (Math.abs(this.sunGoal - this.sunAz) > 0.002) { this.sunAz += (this.sunGoal - this.sunAz) * (calm ? 1 : 0.08); this.fitShadow(); moving = true; }
-      this.az += (this.gAz - this.az) * k; this.el += (this.gEl - this.el) * k; this.dist += (this.gDist - this.dist) * k;
-      this.tgt.lerp(this.gTgt, k);
-      // camera at rest: snap to the goal so the loop can stop
-      if (Math.abs(this.gAz - this.az) < 4e-4 && Math.abs(this.gEl - this.el) < 4e-4 && Math.abs(this.gDist - this.dist) < 0.01 && this.tgt.distanceToSquared(this.gTgt) < 1e-4) { this.az = this.gAz; this.el = this.gEl; this.dist = this.gDist; this.tgt.copy(this.gTgt); }
-      else moving = true;
-      const ce = Math.cos(this.el);
-      cam.position.set(this.tgt.x + this.dist * ce * Math.sin(this.az), this.tgt.y + this.dist * Math.sin(this.el), this.tgt.z + this.dist * ce * Math.cos(this.az));
-      cam.lookAt(this.tgt);
+      if (this.entrancePending) { cam.position.copy(this.entryPos); this.look.copy(this.entryLook); }
+      else if (this.fly) { this.flyStep(now); moving = true; }
+      else {
+        this.az += (this.gAz - this.az) * k; this.el += (this.gEl - this.el) * k; this.dist += (this.gDist - this.dist) * k;
+        this.tgt.lerp(this.gTgt, k);
+        // camera at rest: snap to the goal so the loop can stop
+        if (Math.abs(this.gAz - this.az) < 4e-4 && Math.abs(this.gEl - this.el) < 4e-4 && Math.abs(this.gDist - this.dist) < 0.01 && this.tgt.distanceToSquared(this.gTgt) < 1e-4) { this.az = this.gAz; this.el = this.gEl; this.dist = this.gDist; this.tgt.copy(this.gTgt); }
+        else moving = true;
+        this.orbitPos(this.az, this.el, this.dist, this.tgt, cam.position); this.look.copy(this.tgt);
+      }
+      cam.lookAt(this.look);
+      if (this.birds && this.birds.on) { this.birdStep(now); moving = true; }
       r.render(scene, cam);
       // render on demand: keep going only while something moves, the selection FX animates, or an input arrived meanwhile
       if (moving || pulsing || this.fxGoal > 0 || this.fxOp > 0 || this.needs) { if (!this.raf) this.raf = requestAnimationFrame(tick); this.sampleFrame(ts); }
@@ -296,9 +309,112 @@ export class Basilica {
     this.onScreen = true; this.visible = true;
     const wake = () => { this.visible = this.onScreen && !document.hidden; this.lastTs = 0; if (this.visible) this.invalidate(); };
     this.io = new IntersectionObserver((en) => { this.onScreen = en[0].isIntersecting; wake(); }); this.io.observe(cv);
+    // the entrance flight starts the first time a good part of the view is on screen (it sits below the hero on phones)
+    if (this.entrancePending) {
+      this.io2 = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { this.io2.disconnect(); this.io2 = null; this.startEntrance(); } }, { threshold: 0.35 });
+      this.io2.observe(cv);
+    } else this.scheduleBirds(4000);
     this.onVis = wake; document.addEventListener('visibilitychange', wake);
     tick(performance.now());
     this.setState({ loading: false });
+  }
+  orbitPos(az, el, dist, tgt, out) { const ce = Math.cos(el); return out.set(tgt.x + dist * ce * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * ce * Math.cos(az)); }
+  // leave a flight where it is: express the current camera as orbit parameters, the usual easing takes over
+  stopFly() {
+    if (!this.fly) return; this.fly = null;
+    const p = this.cam.position, d = p.distanceTo(this.look);
+    this.tgt.copy(this.look); this.dist = d; this.el = Math.asin(Math.max(-1, Math.min(1, (p.y - this.look.y) / d))); this.az = Math.atan2(p.x - this.look.x, p.z - this.look.z);
+    while (this.az - this.gAz > Math.PI) this.az -= Math.PI * 2; while (this.gAz - this.az > Math.PI) this.az += Math.PI * 2;
+    this.invalidate();
+  }
+  snapToGoal() { this.az = this.gAz; this.el = this.gEl; this.dist = this.gDist; this.tgt.copy(this.gTgt); this.invalidate(); }
+  /*
+   * Camera flights (entrance, tower switch): the camera travels in world space around the building's centre —
+   * azimuth, radius and height interpolated (ease-in-out), radius kept clear of the building — while the point it
+   * looks at slides to the goal. The goal is read every frame, so zooming or picking a stone meanwhile just bends the end.
+   */
+  flyFrom(pos, look, dur, kind) { this.fly = { t0: performance.now(), dur, kind, p0: pos.clone(), l0: look.clone() }; this.invalidate(); }
+  flyStep(now) {
+    const T = this.T, f = this.fly, t = Math.min(1, (now - f.t0) / f.dur), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const C = this.ctr || (this.ctr = this.bbox.getCenter(new T.Vector3())), p1 = this.orbitPos(this.gAz, this.gEl, this.gDist, this.gTgt, new T.Vector3());
+    const pol = (p) => [Math.atan2(p.x - C.x, p.z - C.z), Math.hypot(p.x - C.x, p.z - C.z), p.y];
+    const [a0, r0, h0] = pol(f.p0), [a1, r1, h1] = pol(p1);
+    let da = a1 - a0; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    const a = a0 + da * e, rr = Math.max(r0 + (r1 - r0) * e, 78), h = h0 + (h1 - h0) * e + (f.kind === 'sweep' ? 14 * Math.sin(Math.PI * e) : 0);
+    this.cam.position.set(C.x + Math.sin(a) * rr, h, C.z + Math.cos(a) * rr);
+    this.look.copy(f.l0).lerp(this.gTgt, e);
+    if (t >= 1) { this.fly = null; this.snapToGoal(); if (f.kind === 'entrance') this.scheduleBirds(5000); }
+  }
+  startEntrance() {
+    if (!this.entrancePending) return;
+    this.entrancePending = false;
+    this.flyFrom(this.entryPos, this.entryLook, 3600, 'entrance');
+  }
+  // any interaction during (or before) the entrance: go straight to the target view
+  cancelEntrance() {
+    const was = this.entrancePending || (this.fly && this.fly.kind === 'entrance');
+    if (!was) return;
+    this.entrancePending = false; if (this.io2) { this.io2.disconnect(); this.io2 = null; }
+    if (this.fly && this.fly.kind === 'entrance') this.fly = null;
+    this.snapToGoal(); this.scheduleBirds(6000);
+  }
+  /*
+   * Pigeons: one InstancedMesh of tiny low-poly birds whose wings flap in the vertex shader. They come in bursts
+   * (~14 s every 25–50 s): the render loop only runs for them during a burst, so idle frames still drop to zero.
+   */
+  buildBirds(n) {
+    const T = this.T;
+    const P = [[0, 0, 0.36], [-0.08, 0, 0], [0, 0.08, 0.04], [0.08, 0, 0], [0, -0.07, 0.04], [0, 0.02, -0.34]];
+    const tri = [[0, 1, 2], [0, 2, 3], [0, 4, 1], [0, 3, 4], [5, 2, 1], [5, 3, 2], [5, 1, 4], [5, 4, 3]];
+    const pos = [], wing = [];
+    tri.forEach((f) => f.forEach((i) => { pos.push(...P[i]); wing.push(0); }));
+    [[-0.1, 0, -0.44], [0.1, 0, -0.44], [0, 0.02, -0.3]].forEach((v) => { pos.push(...v); wing.push(0); });                     // tail
+    [-1, 1].forEach((sd) => {                                                                                                    // wings
+      const q = [[sd * 0.06, 0, 0.13], [sd * 0.06, 0, -0.1], [sd * 0.52, 0, -0.04], [sd * 0.46, 0, 0.08]];
+      [[0, 1, 2], [0, 2, 3]].forEach((f) => f.forEach((i) => { pos.push(...q[i]); wing.push(Math.abs(q[i][0]) > 0.07 ? 1 : 0); }));
+    });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('aWing', new T.Float32BufferAttribute(wing, 1)); g.computeVertexNormals();
+    const ph = new Float32Array(n); for (let i = 0; i < n; i++) ph[i] = i * 2.1;
+    g.setAttribute('aPhase', new T.InstancedBufferAttribute(ph, 1));
+    const mat = new T.MeshLambertMaterial({ color: 0x5F6470, side: T.DoubleSide });
+    const uT = { value: 0 };
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFlap = uT;
+      sh.vertexShader = 'uniform float uFlap; attribute float aWing; attribute float aPhase;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n float fa = sin(uFlap * 13.0 + aPhase) * 0.75 * aWing; float ax = abs(transformed.x); transformed.y += ax * sin(fa); transformed.x = sign(transformed.x) * ax * cos(fa);');
+    };
+    mat.customProgramCacheKey = () => 'birds';
+    const m = new T.InstancedMesh(g, mat, n); m.visible = false; m.frustumCulled = false; m.castShadow = false; this.scene.add(m);
+    this.birds = { m, n, uT, on: false, d: new T.Object3D(), p: new T.Vector3() };
+    this.cv.dataset.birds = 'off';
+  }
+  scheduleBirds(ms) {
+    if (!this.birds || this.disposed) return;
+    clearTimeout(this.birdTimer);
+    this.birdTimer = setTimeout(() => {
+      const b = this.birds; if (this.disposed || this.reduce || b.on) return;
+      if (!this.visible || this.entrancePending || this.fly) { this.scheduleBirds(8000); return; }
+      b.on = true; b.t0 = performance.now(); b.dur = 14000; b.a0 = Math.random() * Math.PI * 2; b.dir = Math.random() < 0.5 ? 1 : -1;
+      b.m.visible = true; this.cv.dataset.birds = 'on'; this.invalidate();
+    }, ms);
+  }
+  stopBirds() { const b = this.birds; if (!b) return; clearTimeout(this.birdTimer); b.on = false; b.m.visible = false; this.cv.dataset.birds = 'off'; }
+  birdStep(now) {
+    const b = this.birds, t = (now - b.t0) / 1000, D = b.dur / 1000;
+    if (t > D || this.reduce) { this.stopBirds(); if (!this.reduce) this.scheduleBirds(25000 + Math.random() * 25000); return; }
+    b.uT.value = t;
+    const C = this.ctr || (this.ctr = this.bbox.getCenter(new this.T.Vector3()));
+    const far = (u) => { const a = 1 - Math.min(1, u / 4), z = Math.max(0, (u - (D - 4)) / 4); return 260 * (a * a * a + z * z * z); };
+    const at = (i, u, out) => {
+      const ang = b.a0 + b.dir * (u * 0.42 + i * 0.16), r = 44 + 5 * Math.sin(i * 1.7 + u * 0.6) + far(u);
+      return out.set(C.x + Math.sin(ang) * r + Math.sin(i * 2.3) * 2, 48 + 4 * Math.sin(u * 0.7 + i) + i * 0.6 + far(u) * 0.25, C.z + Math.cos(ang) * r);
+    };
+    for (let i = 0; i < b.n; i++) {
+      const u = t - i * 0.12;
+      at(i, u, b.d.position); at(i, u + 0.08, b.p); b.d.lookAt(b.p); b.d.rotateZ(-0.35 * b.dir); b.d.scale.setScalar(3.2);
+      b.d.updateMatrix(); b.m.setMatrixAt(i, b.d.matrix);
+    }
+    b.m.instanceMatrix.needsUpdate = true;
   }
   // blend every light / colour between golden hour (0) and night (1)
   applyNight() {
@@ -353,7 +469,16 @@ export class Basilica {
     this.sunGoal = this.sunAzFor(this.props.tower || 0);
     while (this.sunGoal - this.sunAz > Math.PI) this.sunGoal -= Math.PI * 2;
     while (this.sunAz - this.sunGoal > Math.PI) this.sunGoal += Math.PI * 2;
-    if (first) { this.dist = 300; this.el = 0.45; this.az = this.gAz + 0.7; this.tgt.set(0, 20, 0); }
+    if (first) {
+      this.az = this.gAz; this.el = this.gEl; this.dist = this.gDist; this.tgt.copy(this.gTgt);
+      // entrance: start high above Lyon, east of the apse over the city and the Saône (skipped with reduced motion)
+      if (!this.reduce) {
+        const C = this.bbox.getCenter(new T.Vector3()), a = Math.PI + 0.35;
+        this.entryPos = new T.Vector3(C.x + Math.sin(a) * 600, 230, C.z + Math.cos(a) * 600);
+        this.entryLook = new T.Vector3(C.x, -25, C.z - 90);
+        this.entrancePending = true;
+      }
+    }
   }
   focusSel() {
     if (!this.ready) return;
