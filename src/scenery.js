@@ -35,19 +35,16 @@ function join(parts, mat, scene, shadows) {
 
 // q: the active quality tier (trees, treeDetail). Returns the sky material (dimmed by the selection FX).
 export function buildScenery(scene, q) {
-  // sky: golden-hour gradient with a warm glow towards the sun; at night a deep blue with a few stars (uNight 0…1)
+  // sky: golden-hour gradient with a warm glow towards the sun
   const skyMat = new T.ShaderMaterial({
-    uniforms: { uDim: { value: 0 }, uNight: { value: 0 }, uSun: { value: new T.Vector3(0, 0.3, 1).normalize() } }, side: T.BackSide, depthWrite: false, fog: false,
+    uniforms: { uDim: { value: 0 }, uSun: { value: new T.Vector3(0, 0.3, 1).normalize() } }, side: T.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: [
-      'uniform float uDim; uniform float uNight; uniform vec3 uSun; varying vec3 vD;',
-      'float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
+      'uniform float uDim; uniform vec3 uSun; varying vec3 vD;',
       'void main(){ vec3 d = normalize(vD); float y = d.y;',
       '  vec3 c = mix(vec3(0.985, 0.915, 0.83), vec3(0.62, 0.75, 0.9), smoothstep(0.0, 0.5, y));',
       '  float sg = pow(max(dot(d, uSun), 0.0), 5.0) * (1.0 - smoothstep(0.0, 0.45, y)); c += vec3(0.22, 0.13, 0.03) * sg;',
-      '  vec3 n = mix(vec3(0.12, 0.17, 0.3), vec3(0.02, 0.035, 0.09), smoothstep(0.0, 0.6, y));',
-      '  float st = step(0.9975, hash(floor(d * 900.0))) * smoothstep(0.06, 0.35, y); n += vec3(0.75, 0.78, 0.85) * st;',
-      '  c = mix(c, n, uNight); c = mix(c, c * vec3(0.86, 0.89, 0.93), uDim); gl_FragColor = vec4(c, 1.0); }'].join('\n')
+      '  c = mix(c, c * vec3(0.86, 0.89, 0.93), uDim); gl_FragColor = vec4(c, 1.0); }'].join('\n')
   });
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMat));
   scene.background = null;
@@ -116,25 +113,13 @@ export function buildScenery(scene, q) {
   s2.fillStyle = sgr; s2.fillRect(0, 0, 128, 128);
   const shadow = new T.Mesh(new T.PlaneGeometry(78, 126), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc2), transparent: true, depthWrite: false }));
   shadow.rotation.x = H; shadow.position.set(5, 0.05, -4); scene.add(shadow);
-  const city = buildLyon(scene, q, hillY, HX, HZ);
-  // day ↔ night (n = 0…1): sky, the plain far below, lamp glass, the city and its lights
-  const cLow = [new T.Color(0xE6E2D6), new T.Color(0x0E1628)], cJoint = [new T.Color(0xC9C2B6), new T.Color(0x232C40)], cTree = [new T.Color(0xFFFFFF), new T.Color(0x56647A)], cGround = new T.Color(0x6A7486), cGlass = [new T.Color(0x6b5a2a), new T.Color(0xFFC060)];
-  const setNight = (n) => {
-    skyMat.uniforms.uNight.value = n;
-    lowMat.color.copy(cLow[0]).lerp(cLow[1], n);
-    glassMat.emissive.copy(cGlass[0]).lerp(cGlass[1], n);
-    jointMat.color.copy(cJoint[0]).lerp(cJoint[1], n);
-    groundMat.color.copy(cTree[0]).lerp(cGround, n);
-    trees.material.color.copy(cTree[0]).lerp(cTree[1], n);
-    city.setNight(n);
-  };
-  return { skyMat, setNight };
+  buildLyon(scene, q, hillY, HX, HZ);
+  return { skyMat };
 }
 
 /*
  * Lyon below the hill, kept faint and cheap: low-poly houses (one InstancedMesh, count per tier) that fade into the fog,
- * the Saône as a soft ribbon at the foot of the hill (east of the apse, i.e. towards −z), the metal tower of Fourvière
- * north-east of the basilica, and warm points of light that only show at night.
+ * and the Saône as a soft ribbon at the foot of the hill (east of the apse, i.e. towards −z).
  */
 function buildLyon(scene, q, hillY, HX, HZ) {
   let seed = 101; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -150,7 +135,6 @@ function buildLyon(scene, q, hillY, HX, HZ) {
   const houseMat = new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
   const houses = new T.InstancedMesh(hg, houseMat, q.roofs);
   const tints = [0xFFFFFF, 0xF4E6CF, 0xFFF1E0, 0xE8DCCB, 0xF7E3C4].map((c) => new T.Color(c));
-  const lights = [];
   let n = 0, guard = 0;
   while (n < q.roofs && guard++ < q.roofs * 6) {
     // denser towards the city centre across the river (−z), sparser on the far sides
@@ -161,60 +145,12 @@ function buildLyon(scene, q, hillY, HX, HZ) {
     const blockYaw = Math.round(x / 90 + z / 130) * 0.35, w = 7 + rnd() * 9, d = 7 + rnd() * 8, h = 7 + rnd() * 10;
     tmp.position.set(x, Y0, z); tmp.rotation.set(0, blockYaw + (rnd() < 0.5 ? 0 : Math.PI / 2), 0); tmp.scale.set(w, h, d); tmp.updateMatrix();
     houses.setMatrixAt(n, tmp.matrix); houses.setColorAt(n, tints[Math.floor(rnd() * tints.length)]); n++;
-    if (lights.length / 3 < q.cityLights) lights.push(x + (rnd() - 0.5) * w, Y0 + h * 1.4 + 1, z + (rnd() - 0.5) * d);
   }
   houses.count = n; houses.matrixAutoUpdate = false; scene.add(houses);
-  // the Saône: a soft ribbon with quays, lamps along both banks at night
+  // the Saône: a soft ribbon
   const RX0 = -760, RX1 = 760, seg = 64, rv = [], ri = [];
   for (let i = 0; i <= seg; i++) { const x = RX0 + (RX1 - RX0) * i / seg, z = riverZ(x); rv.push(x, Y0 + 0.15, z - 16, x, Y0 + 0.15, z + 16); if (i < seg) { const b = i * 2; ri.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
-  for (let i = 0; i <= seg && lights.length / 3 < q.cityLights + 120; i += 1) { const x = RX0 + (RX1 - RX0) * i / seg; [-19, 19].forEach((o) => lights.push(x, Y0 + 2, riverZ(x) + o)); }
   const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rv, 3)); rg.setIndex(ri); rg.computeVertexNormals();
   const riverMat = new T.MeshLambertMaterial({ color: 0x9DB3BC, emissive: 0x1d2a33 });
   const river = new T.Mesh(rg, riverMat); river.matrixAutoUpdate = false; scene.add(river);
-  // the metal tower (Tour métallique, 1894): slim lattice frustum with a platform and a mast, north-east of the basilica
-  const parts = [], mx = -52, mz = -30, my = hillY(Math.hypot(mx - HX, mz - HZ)) - 0.2;
-  const beam = (a, b, t) => { const v = new T.Vector3().subVectors(b, a), g = new T.BoxGeometry(t, v.length(), t); g.translate(0, v.length() / 2, 0);
-    const m = new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), v.clone().normalize())).setPosition(a);
-    g.applyMatrix4(m); const ng = g.toNonIndexed(); g.dispose(); ['uv'].forEach((k) => ng.deleteAttribute(k)); ng.clearGroups(); parts.push(ng); };
-  const lv = [[0, 6.5], [9, 5.0], [18, 3.9], [27, 3.0], [36, 2.3], [45, 1.8], [54, 1.45], [60, 1.35]];
-  const corner = (y, hw, k) => new T.Vector3(mx + (k & 1 ? hw : -hw), my + y, mz + (k & 2 ? hw : -hw));
-  const ring = [0, 1, 3, 2];
-  for (let i = 0; i < lv.length - 1; i++) {
-    const [y0, w0] = lv[i], [y1, w1] = lv[i + 1];
-    for (let k = 0; k < 4; k++) {
-      const c0 = ring[k], c1 = ring[(k + 1) % 4];
-      beam(corner(y0, w0, c0), corner(y1, w1, c0), 0.55);                        // leg
-      beam(corner(y1, w1, c0), corner(y1, w1, c1), 0.3);                         // horizontal
-      beam(corner(y0, w0, c0), corner(y1, w1, c1), 0.22);                        // cross bracing
-      beam(corner(y0, w0, c1), corner(y1, w1, c0), 0.22);
-    }
-  }
-  parts.push(new T.BoxGeometry(4.2, 1.2, 4.2).translate(mx, my + 60.6, mz).toNonIndexed());
-  parts.push(new T.CylinderGeometry(0.9, 1.2, 9, 6).translate(mx, my + 65.7, mz).toNonIndexed());
-  parts.push(new T.CylinderGeometry(0.3, 0.55, 12, 5).translate(mx, my + 76.2, mz).toNonIndexed());
-  parts.forEach((g) => { ['uv'].forEach((k) => g.deleteAttribute(k)); g.clearGroups(); });
-  const towerG = mergeGeometries(parts); parts.forEach((g) => g.dispose());
-  const towerMat = new T.MeshLambertMaterial({ color: 0x6E6A66 });
-  const mtower = new T.Mesh(towerG, towerMat); mtower.matrixAutoUpdate = false; mtower.castShadow = false; scene.add(mtower);
-  lights.push(mx, my + 82.4, mz);                                                  // its red aviation light is the last point
-  // night lights of the city: warm soft points, additive, faded by the fog
-  const lc = document.createElement('canvas'); lc.width = lc.height = 32; const l2 = lc.getContext('2d');
-  const lg = l2.createRadialGradient(16, 16, 0, 16, 16, 16); lg.addColorStop(0, 'rgba(255,255,255,1)'); lg.addColorStop(0.3, 'rgba(255,255,255,.55)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
-  l2.fillStyle = lg; l2.fillRect(0, 0, 32, 32);
-  const lgeo = new T.BufferGeometry(); lgeo.setAttribute('position', new T.Float32BufferAttribute(lights, 3));
-  const lcol = new Float32Array(lights.length), pal = [0xFFD08A, 0xFFE2AE, 0xFFC277, 0xFFF0D0].map((c) => new T.Color(c));
-  for (let i = 0; i < lights.length / 3; i++) { const c = i === lights.length / 3 - 1 ? new T.Color(0xFF3B2E) : pal[i % 4]; lcol[i * 3] = c.r; lcol[i * 3 + 1] = c.g; lcol[i * 3 + 2] = c.b; }
-  lgeo.setAttribute('color', new T.BufferAttribute(lcol, 3));
-  const lightMat = new T.PointsMaterial({ size: 11, map: new T.CanvasTexture(lc), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
-  const pts = new T.Points(lgeo, lightMat); pts.visible = false; pts.matrixAutoUpdate = false; scene.add(pts);
-  const cRiver = [new T.Color(0x9DB3BC), new T.Color(0x1A2740)], eRiver = [new T.Color(0x1d2a33), new T.Color(0x0b1424)];
-  const cTower = [new T.Color(0x6E6A66), new T.Color(0x2A2E3A)], cHouse = [new T.Color(0xFFFFFF), new T.Color(0x3A4256)];
-  return {
-    setNight(n) {
-      lightMat.opacity = n; pts.visible = n > 0.01;
-      riverMat.color.copy(cRiver[0]).lerp(cRiver[1], n); riverMat.emissive.copy(eRiver[0]).lerp(eRiver[1], n);
-      towerMat.color.copy(cTower[0]).lerp(cTower[1], n);
-      houseMat.color.copy(cHouse[0]).lerp(cHouse[1], n);
-    },
-  };
 }

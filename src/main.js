@@ -147,12 +147,12 @@ try {
   view = new Basilica($('scene'), {
     compact: isMobile(),
     onState: (st) => { $('loading').hidden = !st.loading; const b = $('overview'); b.setAttribute('aria-pressed', String(!!st.overview)); b.classList.toggle('on', !!st.overview);
-      const n = $('night'); n.setAttribute('aria-pressed', String(!!st.night)); n.classList.toggle('on', !!st.night); $('scene').parentNode.classList.toggle('night', !!st.night); },
+ },
   });
   $('loading').hidden = true;
 } catch (err) {
   console.warn('3D view unavailable', err);
-  view = { update() {}, zoomIn() {}, zoomOut() {}, recenter() {}, toggleOverview() {}, toggleNight() {} };
+  view = { update() {}, zoomIn() {}, zoomOut() {}, recenter() {}, toggleOverview() {} };
   const l = $('loading'); l.hidden = false; l.classList.add('fallback');
   l.textContent = 'La vue 3D ne peut pas s’afficher sur cet appareil. Vous pouvez tout de même choisir votre geste ci-dessous.';
   document.querySelector('.viewer-ctrl').hidden = true;
@@ -161,7 +161,6 @@ $('zin').onclick = () => view.zoomIn();
 $('zout').onclick = () => view.zoomOut();
 $('recenter').onclick = () => view.recenter();
 $('overview').onclick = () => view.toggleOverview();
-$('night').onclick = () => view.toggleNight();
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; Object.assign(S, { tower: +b.dataset.t, kind: null, sel: null, row: null, step: 'explore' }); render(); });
 $('offers').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (b && !b.disabled) choose(b.dataset.kind); });
 $('faq').addEventListener('click', (e) => {
