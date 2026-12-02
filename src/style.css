@@ -61,7 +61,7 @@ h1 { margin: 0; font-family: var(--cond); font-weight: 500; text-transform: uppe
 .viewer-ctrl button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 .legend { position: absolute; left: 18px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; pointer-events: none; background: rgba(255,255,255,.85); padding: 6px 10px; }
 .legend span { display: flex; align-items: center; gap: 6px; }
-.sw { width: 12px; height: 12px; display: inline-block; } .sw.free { border: 1px solid #B9AF9F; background: #F4EFE5; } .sw.taken { border: 1px solid #8FA3BA; background: #A9BFD6; } .sw.mine { background: var(--gold); border: 1px solid var(--navy); }
+.sw { width: 12px; height: 12px; display: inline-block; } .sw.free { border: 1px solid #B9AF9F; background: #F4EFE5; } .sw.taken { border: 1px solid #8FA3BA; background: #BCCFE4; } .sw.mine { background: var(--gold); border: 1px solid var(--navy); }
 .hint { position: absolute; right: 16px; bottom: 16px; font-size: 13px; color: var(--muted); pointer-events: none; }
 .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 

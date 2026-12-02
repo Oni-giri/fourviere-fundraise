@@ -161,7 +161,7 @@ export class Basilica {
           d.position.set(px, y, pz); d.rotation.set(0, th, 0); d.scale.set(k0, 1, k0); d.updateMatrix();
           stones[mi].setMatrixAt(j, d.matrix);
           const k = f * 3 + c, h = (Math.imul(rr * 131 + k * 17 + t * 613 + 5, 2654435761) >>> 0) / 4294967296;
-          meta.push({ t, p: [px + s * 0.05, y, pz + c0 * 0.05], n: [s, c0], id: 'ABCDE'[rr] + (k + 1), m: mi, j, v: 0.955 + 0.06 * h,
+          meta.push({ t, p: [px + s * 0.05, y, pz + c0 * 0.05], n: [s, c0], id: 'ABCDE'[rr] + (k + 1), m: mi, j, v: 0.975 + 0.03 * h,
             base: ((Math.imul(rr * 97 + k * 31 + t * 7919 + 13, 2654435761) >>> 0) % 100) < 25 });
         }
       }
@@ -556,7 +556,7 @@ export class Basilica {
   paint() {
     const T = this.T, sel = this.props.sel, tw = this.props.tower || 0, mine = this.props.mine || {};
     // free stones keep their stone colour (± a little per block), adopted ones take a soft blue wash, the chosen one turns gold
-    const cSel = new T.Color(0xD4A72C), cTaken = new T.Color(0xA8C6E8), c = new T.Color();
+    const cSel = new T.Color(0xD4A72C), cTaken = new T.Color(0xBFD3EC), c = new T.Color();
     this.selIdx = [];
     this.meta.forEach((m, i) => {
       const taken = m.base || !!mine[m.t + m.id];
