@@ -25,7 +25,7 @@ public/                  static files copied as is (favicon)
 
 - 3D controls: drag to rotate. On touch screens, horizontal drags rotate, vertical swipes scroll the page and two fingers zoom. With a mouse, the wheel zooms only with Ctrl/⌘ held or after clicking the view, so it doesn't capture page scrolling.
 - If WebGL is unavailable, the page shows a short message instead of the 3D view and everything else keeps working.
-- The 3D render loop pauses while the view is off screen or the tab is hidden.
+- The 3D render loop pauses while the view is off screen or the tab is hidden, and only runs while something moves (camera, selection effects). Quality (pixel ratio, shadows, particles, trees) is picked per device at start and may step down if frames are slow; add `?q=low|medium|high` to the URL to force a tier (disables the automatic step-down).
 
 ## Run locally
 

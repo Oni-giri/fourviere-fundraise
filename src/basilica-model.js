@@ -108,9 +108,15 @@ export class PartBuilder {
     return this.add(geo, mat, cx + s * apo + c * off, y, cz + c * apo - s * off, th, o);
   }
   // join everything into meshes and add them to the scene; returns the meshes
-  build(scene, edgeMat) {
+  // mergeAll: one mesh per material over the whole building (fewest draw calls, no per-tower culling)
+  build(scene, edgeMat, mergeAll) {
     const out = [];
-    this.buckets.forEach((b) => {
+    let buckets = this.buckets;
+    if (mergeAll) {
+      buckets = new Map();
+      this.buckets.forEach((b) => { const k = b.mat.uuid; if (!buckets.has(k)) buckets.set(k, { mat: b.mat, group: 'building', geos: [] }); buckets.get(k).geos.push(...b.geos); });
+    }
+    buckets.forEach((b) => {
       const g = mergeGeometries(b.geos); b.geos.forEach((q) => q.dispose());
       g.computeBoundingBox(); g.computeBoundingSphere(); this.bbox.union(g.boundingBox);
       const m = new T.Mesh(g, b.mat); m.name = b.group; m.castShadow = true; m.receiveShadow = true;

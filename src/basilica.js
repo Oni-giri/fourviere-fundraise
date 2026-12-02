@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { buildScenery } from './scenery.js';
+import { TIERS, pickTier, gpuPenalty, lower, prefersReducedMotion } from './quality.js';
 import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, TOWER } from './basilica-model.js';
 
 /*
@@ -18,6 +20,8 @@ export class Basilica {
     this.onState = opts.onState || null;
     this.init(canvas);
   }
+  // render on demand: ask for (at least) one more frame
+  invalidate() { this.needs = true; if (!this.raf && this.visible && !this.disposed && this.tick) this.raf = requestAnimationFrame(this.tick); }
   setState(o, cb) { Object.assign(this.state, o); if (this.onState) this.onState(Object.assign({}, this.state)); if (cb) cb(); }
   update(p) { Object.assign(this.props, p); this.sync(); }
   zoomIn() { this.zoom(0.8); }
@@ -26,7 +30,7 @@ export class Basilica {
   recenter() {
     const go = () => { const P = this.props; if (P.sel || P.selRow || P.selSpire) this.focusSel(); else this.focus(); };
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
-    go();
+    go(); this.invalidate();
   }
   dispose() {
     cancelAnimationFrame(this.raf);
@@ -34,7 +38,17 @@ export class Basilica {
     if (this.onVis) document.removeEventListener('visibilitychange', this.onVis);
     if (this.ro) this.ro.disconnect();
     if (this.off) this.off();
-    if (this.r) this.r.dispose();
+    if (this.mq && this.mq.removeEventListener) this.mq.removeEventListener('change', this.onMq);
+    this.disposed = true;
+    // free every geometry, material and texture of the scene, the shadow map and the GL context
+    const seen = new Set(), free = (o) => { if (o && !seen.has(o)) { seen.add(o); if (o.dispose) o.dispose(); } };
+    if (this.scene) this.scene.traverse((o) => {
+      free(o.geometry);
+      [].concat(o.material || []).forEach((m) => { Object.keys(m).forEach((k) => { if (m[k] && m[k].isTexture) free(m[k]); }); free(m); });
+      if (o.isInstancedMesh) o.dispose();
+    });
+    if (this.sun && this.sun.shadow.map) this.sun.shadow.map.dispose();
+    if (this.r) { this.r.dispose(); this.r.forceContextLoss(); }
   }
   sync() {
     if (!this.ready) return;
@@ -47,18 +61,31 @@ export class Basilica {
     if (towerOrView) this.focus();
     if (look) this.paint();
     if (refocus) this.focusSel();
+    this.invalidate();
   }
   towersPos() { return [[-11.66, 28.62], [11.86, 28.62], [11.97, -28.62], [-11.34, -28.62]]; }
   apothem(t) { return t < 2 ? 3.69 : 4.05; }
   rowY(rr) { return 26.0 - (rr + 0.5) * 2.73; }
   init(cv) {
+    this.cv = cv;
     const T = THREE;
-    const r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+    // quality tier, chosen once (see quality.js); MSAA has to be decided before the context exists
+    const compact = !!this.props.compact, pick = pickTier(compact);
+    let tier = pick.tier, q = TIERS[tier];
+    const r = new T.WebGLRenderer({ canvas: cv, antialias: q.aa === 'all' || (q.aa === 'desktop' && !compact), alpha: true });
+    if (pick.auto) { const pen = gpuPenalty(r.getContext()); if (pen) { tier = lower(tier, pen); q = TIERS[tier]; } }
+    this.tier = tier; this.q = q; cv.dataset.quality = tier;
+    this.dprCap = q.dpr; this.shadowSize = q.shadow[compact ? 1 : 0];
+    this.adaptOn = pick.auto; this.steps = 0; this.sampled = 0; this.frames = [];
+    this.reduce = prefersReducedMotion();
+    this.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.onMq = () => { this.reduce = prefersReducedMotion(); this.setSparkCounts(); this.invalidate(); };
+    if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
+    r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1));
+    r.shadowMap.enabled = this.shadowSize > 0; r.shadowMap.type = q.soft ? T.PCFSoftShadowMap : T.PCFShadowMap;
     r.shadowMap.autoUpdate = false;                       // static building + fixed sun: render the shadow map once
     this.r = r;
-    const scene = new T.Scene();
+    const scene = new T.Scene(); this.scene = scene;
     const cam = new T.PerspectiveCamera(35, 1, 1, 2000);
     this.cam = cam;
     scene.fog = new T.Fog(0xF7F9FC, 260, 520); this.fogRef = scene.fog;
@@ -66,72 +93,15 @@ export class Basilica {
     this.light = { hemi: 1.6, sun: 3.4 };
     const hemi = new T.HemisphereLight(0xE2EAF7, 0xEAE3D6, this.light.hemi); scene.add(hemi); this.hemi = hemi;
     const sun = new T.DirectionalLight(0xFFF0DC, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
-    sun.castShadow = true;
-    const sm = this.props.compact ? 1024 : 2048;
+    sun.castShadow = this.shadowSize > 0;
+    const sm = this.shadowSize || 512;
     sun.shadow.mapSize.set(sm, sm);
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = this.props.compact ? 0.09 : 0.05; sun.shadow.radius = 3;
     const fill = new T.DirectionalLight(0xDCE6FF, 0.5); scene.add(fill); this.fill = fill;   // opposite the sun, see fitShadow()
     // --- procedural basilica, proportions measured from a reference scan (1 unit ≈ 1 m) ---
     const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.1 });
-    // --- scenery: sky, hilltop, esplanade, belvedere terrace, trees, contact shadow ---
-    this.skyMat = new T.ShaderMaterial({
-      uniforms: { uDim: { value: 0 } }, side: T.BackSide, depthWrite: false, fog: false,
-      vertexShader: 'varying float vY; void main(){ vY = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uDim; varying float vY; void main(){ vec3 hor = vec3(0.969, 0.976, 0.988); vec3 top = vec3(0.80, 0.87, 0.95); vec3 c = mix(hor, top, smoothstep(0.0, 0.55, vY)); c = mix(c, c * vec3(0.86, 0.89, 0.93), uDim); gl_FragColor = vec4(c, 1.0); }'
-    });
-    scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), this.skyMat));
-    scene.background = null;
-    const flat = (c) => new T.MeshLambertMaterial({ color: c });
-    // the hill: flat top, slopes falling away (centred a little towards the front)
-    const HX = 5, HZ = 8;
-    const prof = [[0, 0], [70, 0], [76, -1.6], [88, -8], [102, -16], [118, -22], [136, -25.5], [170, -26]];
-    const hillY = (r) => { for (let i = 1; i < prof.length; i++) if (r <= prof[i][0]) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i]; return y0 + (y1 - y0) * (r - r0) / (r1 - r0); } return -26; };
-    const hill = new T.Mesh(new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)).reverse(), 64), flat(0xBFCDA8)); hill.position.set(HX, -0.06, HZ); hill.receiveShadow = true; scene.add(hill);
-    const lawn = new T.Mesh(new T.CircleGeometry(70, 64), flat(0xD9DFCB)); lawn.rotation.x = -Math.PI / 2; lawn.position.set(HX, -0.04, HZ); lawn.receiveShadow = true; scene.add(lawn);
-    const low = new T.Mesh(new T.CircleGeometry(900, 48), new T.MeshBasicMaterial({ color: 0xE6ECE8 })); low.rotation.x = -Math.PI / 2; low.position.y = -26.1; scene.add(low);
-    // paved footprint around the basilica and the esplanade in front of the portal
-    const paving = flat(0xECE7DE);
-    const foot = new T.Mesh(new T.PlaneGeometry(62, 104), paving); foot.rotation.x = -Math.PI / 2; foot.position.set(4, 0, -2); foot.receiveShadow = true; scene.add(foot);
-    const espl = new T.Mesh(new T.PlaneGeometry(64, 30), paving); espl.rotation.x = -Math.PI / 2; espl.position.set(0, 0.01, 60); espl.receiveShadow = true; scene.add(espl);
-    const joints = []; for (let i = -32; i <= 32; i += 4) joints.push(i, 0.03, 45, i, 0.03, 75); for (let j = 45; j <= 75; j += 4) joints.push(-32, 0.03, j, 32, 0.03, j);
-    const jg = new T.BufferGeometry(); jg.setAttribute('position', new T.Float32BufferAttribute(joints, 3));
-    scene.add(new T.LineSegments(jg, new T.LineBasicMaterial({ color: 0xC9C2B6, transparent: true, opacity: 0.5 })));
-    const lampMat = flat(0x2A3644), glassMat = new T.MeshLambertMaterial({ color: 0xFFF2CF, emissive: 0x6b5a2a });
-    [-28, 28].forEach((lx) => [48, 58, 68].forEach((lz) => {
-      const p = new T.Mesh(new T.CylinderGeometry(0.12, 0.18, 4.2, 8), lampMat); p.position.set(lx, 2.1, lz); scene.add(p);
-      const g = new T.Mesh(new T.BoxGeometry(0.55, 0.7, 0.55), glassMat); g.position.set(lx, 4.5, lz); scene.add(g);
-      const c = new T.Mesh(new T.ConeGeometry(0.45, 0.4, 4), lampMat); c.position.set(lx, 5.05, lz); c.rotation.y = Math.PI / 4; scene.add(c);
-    }));
-    // belvedere terrace behind the apse: paved crescent and balustrade looking over the city
-    const TA = Math.PI / 2 + 0.25, TL = Math.PI - 0.5, TR = 19;
-    const terr = new T.Mesh(new T.RingGeometry(10.6, TR, 48, 1, TA - Math.PI / 2, TL), paving);
-    terr.rotation.x = -Math.PI / 2; terr.position.set(0, 0.02, -36.5); terr.receiveShadow = true; scene.add(terr);
-    const rail = new T.Mesh(new T.TorusGeometry(TR, 0.16, 6, 64, TL), flat(0xF3EEE4));
-    rail.rotation.x = -Math.PI / 2; rail.rotation.z = TA - Math.PI / 2; rail.position.set(0, 1.15, -36.5); scene.add(rail);
-    const nPost = 46, postG = new T.CylinderGeometry(0.13, 0.17, 1.1, 6), posts = new T.InstancedMesh(postG, flat(0xF3EEE4), nPost), pd = new T.Object3D();
-    for (let i = 0; i < nPost; i++) { const a = (TA - Math.PI / 2) + TL * (i / (nPost - 1)); pd.position.set(Math.cos(a) * TR, 0.55, -36.5 - Math.sin(a) * TR); pd.updateMatrix(); posts.setMatrixAt(i, pd.matrix); }
-    scene.add(posts);
-    // trees on the slopes and around the sides, kept clear of the portal and the towers
-    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    const treeG = new T.IcosahedronGeometry(1, 1), nT = 150, trees = new T.InstancedMesh(treeG, new T.MeshLambertMaterial({ color: 0xffffff }), nT);
-    const greens = [0x7FA36A, 0x6C9460, 0x93B37A, 0x5F8758].map((c) => new T.Color(c));
-    let placed = 0, guard = 0;
-    while (placed < nT && guard++ < 4000) {
-      const a = rnd() * Math.PI * 2, r = 52 + rnd() * 70, tx = HX + Math.sin(a) * r, tz = HZ + Math.cos(a) * r;
-      if (Math.abs(a) < 0.75 || Math.abs(a - Math.PI * 2) < 0.75) continue;          // keep the esplanade side open
-      if (tx > -26 && tx < 42 && tz > -60 && tz < 80) continue;                       // keep clear of the building and terrace
-      const sc = 2.6 + rnd() * 3.4, ty = hillY(r) + sc * 0.8;
-      pd.position.set(tx, ty, tz); pd.scale.set(sc * (0.9 + rnd() * 0.3), sc * (0.85 + rnd() * 0.4), sc * (0.9 + rnd() * 0.3)); pd.rotation.set(0, rnd() * 6.28, 0); pd.updateMatrix();
-      trees.setMatrixAt(placed, pd.matrix); trees.setColorAt(placed, greens[Math.floor(rnd() * greens.length)]); placed++;
-    }
-    trees.count = placed; scene.add(trees);
-    pd.scale.set(1, 1, 1); pd.rotation.set(0, 0, 0);
-    // soft contact shadow under the building
-    const sc2 = document.createElement('canvas'); sc2.width = sc2.height = 128; const s2 = sc2.getContext('2d');
-    const sgr = s2.createRadialGradient(64, 64, 8, 64, 64, 64); sgr.addColorStop(0, 'rgba(40,48,60,.2)'); sgr.addColorStop(0.6, 'rgba(40,48,60,.09)'); sgr.addColorStop(1, 'rgba(40,48,60,0)');
-    s2.fillStyle = sgr; s2.fillRect(0, 0, 128, 128);
-    const shadow = new T.Mesh(new T.PlaneGeometry(78, 126), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc2), transparent: true, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2; shadow.position.set(5, 0.05, -4); scene.add(shadow);
+    // --- scenery: sky, hilltop, esplanade, belvedere terrace, lamps, trees, contact shadow (src/scenery.js) ---
+    this.skyMat = buildScenery(scene, q).skyMat;
 
     // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
     const MAT = makeMaterials();
@@ -141,7 +111,7 @@ export class Basilica {
     B.group = 'apse'; buildApse(B, MAT);
     B.group = 'chapel'; buildChapel(B, MAT);
     this.towersPos().forEach(([x, z], t) => { B.group = 'tower' + t; buildTower(B, MAT, x, z, this.apothem(t)); });
-    B.build(scene, edgeMat);
+    B.build(scene, edgeMat, q.mergeAll);
     const bbox = B.bbox.clone();
     // tower crosses: their own material so they can turn gold when the spire is the chosen gift
     this.crossMats = [];
@@ -211,7 +181,7 @@ export class Basilica {
       fragmentShader: 'uniform float uOp; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); float star = max(0.0, 1.0 - d * 2.0); float cross = max(0.0, 1.0 - abs(c.x) * 14.0) * max(0.0, 1.0 - abs(c.y) * 2.2) + max(0.0, 1.0 - abs(c.y) * 14.0) * max(0.0, 1.0 - abs(c.x) * 2.2); float a = clamp(pow(star, 2.0) + cross * 0.8, 0.0, 1.0) * vA * uOp; gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), a); }',
       transparent: true, depthWrite: false, blending: T.AdditiveBlending
     });
-    this.sparks = new T.Points(sg, this.sparkMat); this.sparks.frustumCulled = false; this.sparks.visible = false; scene.add(this.sparks);
+    this.sparks = new T.Points(sg, this.sparkMat); this.sparks.frustumCulled = false; this.sparksGeo = sg; this.sparks.visible = false; scene.add(this.sparks);
     // aura: glitter swirling around the highlighted part
     const NA = 220, ag = new T.BufferGeometry(), bT = new Float32Array(NA), bA = new Float32Array(NA), bR = new Float32Array(NA), bP = new Float32Array(NA);
     for (let i = 0; i < NA; i++) { bT[i] = Math.random(); bA[i] = Math.random() * Math.PI * 2; bR[i] = Math.random(); bP[i] = Math.random() * 6.28; }
@@ -223,9 +193,9 @@ export class Basilica {
       fragmentShader: this.sparkMat.fragmentShader,
       transparent: true, depthWrite: false, blending: T.AdditiveBlending
     });
-    this.aura = new T.Points(ag, this.auraMat); this.aura.frustumCulled = false; this.aura.visible = false; scene.add(this.aura);
+    this.aura = new T.Points(ag, this.auraMat); this.aura.frustumCulled = false; this.auraGeo = ag; this.setSparkCounts(); this.aura.visible = false; scene.add(this.aura);
     // mist: a soft fog of holy light around the highlighted part
-    this.mist = []; for (let i = 0; i < 8; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: this.halo.material.map, color: 0xfff4dc, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); m.visible = false; scene.add(m); this.mist.push(m); }
+    this.mist = []; for (let i = 0; i < q.mist; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: this.halo.material.map, color: 0xfff4dc, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); m.visible = false; scene.add(m); this.mist.push(m); }
     this.bgA = new T.Color(0xF7F9FC); this.bgB = new T.Color(0xD5DDE8);
     this.spot = new T.PointLight(0xfff0d0, 0, 12, 1.5); scene.add(this.spot);
     this.fxOp = 0; this.fxGoal = 0;
@@ -234,8 +204,8 @@ export class Basilica {
     this.focus(true);
     this.paint();
     // resize
-    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.focus(); };
-    this.ro = new ResizeObserver(fit); this.ro.observe(cv); fit();
+    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1)); r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.focus(); this.invalidate(); };
+    this.fit = fit; this.ro = new ResizeObserver(fit); this.ro.observe(cv); fit();
     // pointer controls
     // touch: horizontal drag rotates, vertical swipes scroll the page (canvas uses touch-action: pan-y), two fingers zoom
     // mouse: left-button drag rotates and tilts; the wheel zooms only with Ctrl/⌘ held or once the view has been clicked
@@ -250,6 +220,7 @@ export class Basilica {
         moved += Math.abs(dx) + Math.abs(dy);
         this.gAz -= dx * 0.008; this.az = this.gAz;
         if (e.pointerType !== 'touch') { this.gEl = Math.min(1.25, Math.max(-0.02, this.gEl + dy * 0.006)); this.el = this.gEl; }
+        this.invalidate();
       } else if (pts.size === 2) {
         const a = [...pts.values()]; const dd = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]);
         if (pinch) this.zoom(pinch / dd, true);
@@ -267,42 +238,52 @@ export class Basilica {
     cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('pointerleave', onLeave);
     this.off = () => { cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onUp); cv.removeEventListener('wheel', onWheel); cv.removeEventListener('pointerleave', onLeave); };
     const pA = new T.Color(0xD4A72C), pB = new T.Color(0xFFE08A), pC = new T.Color();
-    const tick = () => {
+    const tick = (ts) => {
       this.raf = 0;
-      if (!this.visible) return;
-      const w = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+      if (!this.visible || this.disposed) { this.lastTs = 0; return; }
+      this.needs = false;
+      const calm = this.reduce, now = performance.now();
+      const w = calm ? 0.5 + 0.12 * Math.sin(now / 900) : 0.5 + 0.5 * Math.sin(now / 260);   // gold pulse (calmer with reduced motion)
       pC.copy(pA).lerp(pB, w);
+      const pulsing = (this.selIdx && this.selIdx.length > 0) || !!this.props.selSpire;
       if (this.selIdx && this.selIdx.length) { this.selIdx.forEach((i) => this.inst.setColorAt(i, pC)); this.inst.instanceColor.needsUpdate = true; }
       if (this.props.selSpire) { const sp = this.spires[this.props.tower || 0]; if (sp) sp.material.color.copy(pC); }
       this.fxOp += (this.fxGoal - this.fxOp) * 0.06;
-      const tNow = performance.now() / 1000;
+      const tNow = now / 1000 * (calm ? 0.35 : 1);
       [this.coreMat, this.glowMat, this.sparkMat, this.auraMat].forEach((mm) => { mm.uniforms.uOp.value = this.fxOp; mm.uniforms.uTime.value = tNow; });
       this.mist.forEach((m, i) => { if (m.visible) { m.material.opacity = this.fxOp * (0.16 + 0.07 * Math.sin(tNow * 1.3 + i * 1.7)); const k = m.userData.s * (0.95 + 0.08 * Math.sin(tNow * 0.9 + i)); m.scale.set(k, k, 1); } });
       this.skyMat.uniforms.uDim.value = this.fxOp; this.fogRef.color.copy(this.bgA).lerp(this.bgB, 0.55 * this.fxOp);
-      if (this.fxOp < 0.01 && this.fxGoal === 0) { this.beam.visible = this.glow.visible = this.sparks.visible = this.aura.visible = false; this.halo.visible = false; this.mist.forEach((m) => { m.visible = false; }); }
+      if (this.fxOp < 0.01 && this.fxGoal === 0) { this.fxOp = 0; this.beam.visible = this.glow.visible = this.sparks.visible = this.aura.visible = false; this.halo.visible = false; this.mist.forEach((m) => { m.visible = false; }); }
       if (this.halo.visible) { const hs = (this.haloSize || 7) * (0.9 + 0.2 * w); this.halo.scale.set(hs, hs, 1); this.halo.material.opacity = 0.45 * this.fxOp; }
       this.spot.intensity = 9 * this.fxOp * (0.8 + 0.4 * w);
       this.hemi.intensity = this.light.hemi * (1 - 0.3 * this.fxOp); this.sun.intensity = this.light.sun * (1 - 0.25 * this.fxOp);
-      const k = 0.1;
+      const k = calm ? 1 : 0.1;
       // ease the sun towards its angle for the chosen tower; the shadow map is only re-rendered while it moves
-      if (Math.abs(this.sunGoal - this.sunAz) > 0.002) { this.sunAz += (this.sunGoal - this.sunAz) * 0.08; this.fitShadow(); }
+      let moving = false;
+      if (Math.abs(this.sunGoal - this.sunAz) > 0.002) { this.sunAz += (this.sunGoal - this.sunAz) * (calm ? 1 : 0.08); this.fitShadow(); moving = true; }
       this.az += (this.gAz - this.az) * k; this.el += (this.gEl - this.el) * k; this.dist += (this.gDist - this.dist) * k;
       this.tgt.lerp(this.gTgt, k);
+      // camera at rest: snap to the goal so the loop can stop
+      if (Math.abs(this.gAz - this.az) < 4e-4 && Math.abs(this.gEl - this.el) < 4e-4 && Math.abs(this.gDist - this.dist) < 0.01 && this.tgt.distanceToSquared(this.gTgt) < 1e-4) { this.az = this.gAz; this.el = this.gEl; this.dist = this.gDist; this.tgt.copy(this.gTgt); }
+      else moving = true;
       const ce = Math.cos(this.el);
       cam.position.set(this.tgt.x + this.dist * ce * Math.sin(this.az), this.tgt.y + this.dist * Math.sin(this.el), this.tgt.z + this.dist * ce * Math.cos(this.az));
       cam.lookAt(this.tgt);
       r.render(scene, cam);
-      this.raf = requestAnimationFrame(tick);
+      // render on demand: keep going only while something moves, the selection FX animates, or an input arrived meanwhile
+      if (moving || pulsing || this.fxGoal > 0 || this.fxOp > 0 || this.needs) { if (!this.raf) this.raf = requestAnimationFrame(tick); this.sampleFrame(ts); }
+      else this.lastTs = 0;
     };
+    this.tick = tick;
     this.ready = true;
     this.last = { tower: this.props.tower, overview: this.state.overview, focusKey: 0 };
     this.sync();
     // only animate while the view is on screen and the tab is visible (saves battery on phones)
     this.onScreen = true; this.visible = true;
-    const wake = () => { this.visible = this.onScreen && !document.hidden; if (this.visible && !this.raf) this.raf = requestAnimationFrame(tick); };
+    const wake = () => { this.visible = this.onScreen && !document.hidden; this.lastTs = 0; if (this.visible) this.invalidate(); };
     this.io = new IntersectionObserver((en) => { this.onScreen = en[0].isIntersecting; wake(); }); this.io.observe(cv);
     this.onVis = wake; document.addEventListener('visibilitychange', wake);
-    tick();
+    tick(performance.now());
     this.setState({ loading: false });
   }
   // fit the sun's orthographic shadow camera tightly around the building's bounding box
@@ -385,7 +366,7 @@ export class Basilica {
     // aura + mist placement per kind of gift
     const au = this.auraMat.uniforms; const mists = [];
     if (P.selSpire) { au.uC.value.set(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = 15; au.uSize.value = 1; [49, 53, 57, 61].forEach((yy, k) => mists.push([x, yy, z, k === 3 ? 9 : 7])); }
-    else if (P.selRow) { const apo = this.apothem(tw); au.uC.value.set(x, this.rowY('ABCDE'.indexOf(P.selRow)), z); au.uRmin.value = apo + 0.4; au.uRmax.value = apo + 2.2; au.uH.value = 4.5; au.uSize.value = 1.1; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; mists.push([x + Math.sin(a) * (apo + 0.8), this.rowY('ABCDE'.indexOf(P.selRow)), z + Math.cos(a) * (apo + 0.8), 7.5]); } }
+    else if (P.selRow) { const apo = this.apothem(tw); au.uC.value.set(x, this.rowY('ABCDE'.indexOf(P.selRow)), z); au.uRmin.value = apo + 0.4; au.uRmax.value = apo + 2.2; au.uH.value = 4.5; au.uSize.value = 1.1; const ms = 8 / this.mist.length; for (let k = 0; k < 8; k += ms) { const a = k * Math.PI / 4; mists.push([x + Math.sin(a) * (apo + 0.8), this.rowY('ABCDE'.indexOf(P.selRow)), z + Math.cos(a) * (apo + 0.8), 7.5 * Math.sqrt(ms)]); } }
     else { au.uC.value.copy(base); au.uRmin.value = 0.2; au.uRmax.value = 2.6; au.uH.value = 5; au.uSize.value = 0.9; const nn = new T.Vector3(dir.x, 0, dir.z).normalize(); mists.push([base.x + nn.x * 1.2, base.y, base.z + nn.z * 1.2, 9]); mists.push([base.x + nn.x * 0.6, base.y + 1.8, base.z + nn.z * 0.6, 6]); }
     this.aura.visible = true;
     this.mist.forEach((m, i) => { const q = mists[i]; m.visible = !!q; if (q) { m.position.set(q[0], q[1], q[2]); m.userData.s = q[3]; } });
@@ -394,9 +375,48 @@ export class Basilica {
     if (this.fxKey !== JSON.stringify([P.sel, P.selRow, !!P.selSpire, tw])) { this.fxOp = 0; this.fxKey = JSON.stringify([P.sel, P.selRow, !!P.selSpire, tw]); }
     this.fxGoal = 1;
   }
+  // sparkle / aura particles: fewer on lower tiers, calmer (fewer) with prefers-reduced-motion
+  setSparkCounts() {
+    const f = this.reduce ? 0.4 : 1;
+    if (this.sparksGeo) this.sparksGeo.setDrawRange(0, Math.round(this.q.sparks * f));
+    if (this.auraGeo) this.auraGeo.setDrawRange(0, Math.round(this.q.aura * f));
+  }
+  // adaptive quality: median frame time of ~40 consecutive frames (after a warm-up) during the first seconds of
+  // continuous rendering; if above ~24 ms step down one notch (pixel ratio first, then shadows). Never steps up.
+  sampleFrame(ts) {
+    if (!this.adaptOn || !ts) return;
+    const dt = this.lastTs ? ts - this.lastTs : 0; this.lastTs = ts;
+    if (!dt || dt > 1000) { this.frames.length = 0; this.warm = 0; return; }       // gap: tab switch, long stall
+    if ((this.warm = (this.warm || 0) + 1) <= 12) return;                         // shader compile / first uploads
+    this.frames.push(dt); this.sampled += dt;
+    if (this.frames.length < 40) return;
+    const med = this.frames.slice().sort((a, b) => a - b)[20];
+    this.frames.length = 0;
+    if (med > 24 && this.steps < 4) { this.steps++; this.stepDown(); this.warm = 6; }
+    else if (this.sampled > 8000 || this.steps >= 4) this.adaptOn = false;        // done watching
+  }
+  stepDown() {
+    const eff = () => Math.min(this.dprCap, window.devicePixelRatio || 1), dpr = (c) => () => { if (eff() <= c) return false; this.dprCap = c; this.fit(); return true; };
+    const half = () => { if (this.shadowSize <= 512) return false; this.setShadow(this.shadowSize / 2); return true; };
+    const off = () => { if (!this.shadowSize) return false; this.setShadow(0); return true; };
+    [dpr(1.5), dpr(1.25), half, off, dpr(1)].some((rung) => rung());
+    this.cv.dataset.quality = this.tier + '-' + this.steps;          // for tests / debugging
+    this.invalidate();
+  }
+  setShadow(size) {
+    const sun = this.sun, was = this.shadowSize; this.shadowSize = size;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    if (size) sun.shadow.mapSize.set(size, size);
+    if (!!size !== !!was) {
+      sun.castShadow = !!size; this.r.shadowMap.enabled = !!size;
+      this.scene.traverse((o) => { [].concat(o.material || []).forEach((m) => { m.needsUpdate = true; }); });
+    }
+    this.r.shadowMap.needsUpdate = true;
+  }
   zoom(f, gesture) {
     if (!this.ready) return;
     this.gDist = Math.min(400, Math.max(30, this.gDist * f));
+    this.invalidate();
   }
   paint() {
     const T = this.T, sel = this.props.sel, tw = this.props.tower || 0, mine = this.props.mine || {};
