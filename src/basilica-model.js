@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { patchMaterial } from './stone-shading.js';
 
 /*
  * Procedural, stylised low-poly model of Notre-Dame de Fourvière (no external assets).
@@ -132,19 +133,25 @@ export class PartBuilder {
 }
 
 /* ---------- materials: warm limestone, granite, slate, bronze-green, gold ---------- */
-export function makeMaterials() {
+// level: quality tier ('high' / 'medium': PBR materials with procedural surface detail, see stone-shading.js;
+// 'low': the flat Lambert colours with a light noise). tex: the generated limestone textures.
+export function makeMaterials(level, tex) {
+  const pbr = level && level !== 'low';
+  const S = (c, kind, o, rough) => patchMaterial(pbr ? new T.MeshStandardMaterial({ color: c, vertexColors: true, roughness: rough || 0.9, metalness: 0 })
+    : new T.MeshLambertMaterial({ color: c, vertexColors: true }), kind, level || 'low', tex, o);
   const L = (c) => new T.MeshLambertMaterial({ color: c, vertexColors: true });
   return {
-    lime: L(0xF7F3EA),        // sunlit Villebois limestone, warm white
-    shade: L(0xEEE7DA),       // mouldings, cornices, slightly deeper
-    carve: L(0xE2D8C6),       // carved / relief panels
-    mortar: L(0xCFC6B7),      // recessed joints between the shaft's masonry blocks
-    dark: L(0x3B4655),        // openings, glass, louvres
-    granite: L(0x7C8590),     // porch columns
-    slate: L(0x58636F),
-    ochre: L(0xECDDBB),       // the old chapel
-    tile: L(0xB96C48),
-    bronze: new T.MeshPhongMaterial({ color: 0x5E9682, specular: 0x4a6a5c, shininess: 38, vertexColors: true, flatShading: true }),
+    lime: S(0xF7F3EA, 'stone', { joints: true }),   // sunlit Villebois limestone, warm white
+    shade: S(0xEEE7DA, 'stone'),       // mouldings, cornices, slightly deeper
+    carve: S(0xE2D8C6, 'stone'),       // carved / relief panels
+    mortar: S(0xCFC6B7, 'stone'),      // recessed joints between the shaft's masonry blocks
+    dark: L(0x3B4655),                 // openings, glass, louvres
+    granite: S(0x7C8590, 'granite', null, 0.6),   // porch columns
+    slate: S(0x58636F, 'slate', null, 0.75),
+    ochre: S(0xECDDBB, 'stone'),       // the old chapel
+    tile: S(0xB96C48, 'slate', null, 0.85),
+    bronze: patchMaterial(pbr ? new T.MeshStandardMaterial({ color: 0x5E9682, roughness: 0.55, metalness: 0.25, vertexColors: true, flatShading: true })
+      : new T.MeshPhongMaterial({ color: 0x5E9682, specular: 0x4a6a5c, shininess: 38, vertexColors: true, flatShading: true }), 'bronze', level || 'low', tex),
     gold: new T.MeshPhongMaterial({ color: 0xE6B547, emissive: 0x3a2600, specular: 0xfff0b0, shininess: 70, vertexColors: true }),
   };
 }

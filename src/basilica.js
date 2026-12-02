@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildScenery } from './scenery.js';
+import { makeStoneTextures, patchMaterial } from './stone-shading.js';
 import { TIERS, pickTier, gpuPenalty, lower, prefersReducedMotion } from './quality.js';
 import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, stoneGroupGeo, TOWER } from './basilica-model.js';
 
@@ -53,6 +54,7 @@ export class Basilica {
       if (o.isInstancedMesh) o.dispose();
     });
     if (this.sun && this.sun.shadow.map) this.sun.shadow.map.dispose();
+    if (this.tex) { this.tex.map.dispose(); if (this.tex.normal) this.tex.normal.dispose(); }
     if (this.r) { this.r.dispose(); this.r.forceContextLoss(); }
   }
   sync() {
@@ -115,7 +117,10 @@ export class Basilica {
     const scen = buildScenery(scene, q); this.skyMat = scen.skyMat; this.scenNight = scen.setNight;
 
     // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
-    const MAT = makeMaterials(); this.MAT = MAT;
+    // procedural limestone textures (colour + joints; normal map on 'high'), generated once at start-up
+    this.tex = tier === 'low' ? null : makeStoneTextures(tier === 'high');
+    if (this.tex) cv.dataset.texMs = this.tex.ms.toFixed(1);
+    const MAT = makeMaterials(tier, this.tex); this.MAT = MAT;
     const B = new PartBuilder(11);
     B.group = 'nave'; buildNave(B, MAT);
     B.group = 'facade'; buildFacade(B, MAT);
@@ -144,7 +149,7 @@ export class Basilica {
     // fundable stones: 4 towers x 8 faces x 5 rows x 3 cols, laid in running bond on the octagonal shafts of every tower.
     // Each stone is a group of two blocks (see stoneGroupGeo); cells 1–2 of a face share one instanced mesh, the
     // corner cell (its upper block is a quoin wrapping the corner) another. Only the chosen tower shows its states.
-    const a0 = this.apothem(0), stoneMat = new T.MeshLambertMaterial({ color: 0xF4EFE5 });
+    const a0 = this.apothem(0), stoneMat = patchMaterial(tier === 'low' ? new T.MeshLambertMaterial({ color: 0xF4EFE5 }) : new T.MeshStandardMaterial({ color: 0xF4EFE5, roughness: 0.9, metalness: 0 }), 'stone', tier, this.tex);
     this.stoneMat = stoneMat;
     const stones = [new T.InstancedMesh(stoneGroupGeo(a0, false), stoneMat, 4 * 8 * 5 * 2), new T.InstancedMesh(stoneGroupGeo(a0, true), stoneMat, 4 * 8 * 5)];
     const d = new T.Object3D(); const meta = []; const cnt = [0, 0];
