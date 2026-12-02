@@ -365,7 +365,8 @@ export function buildFacade(B, M) {
 
 /* ---------- nave: three bays per side between flat square piers, each a tall blind arch with three lancets and a rose window ---------- */
 export function buildNave(B, M) {
-  const top = 29.5, PIERS = [-21.6, -7.2, 7.2, 21.6], BAYS = [-14.4, 0, 14.4];
+  // pier and bay positions measured on the reference scan (the bays are uneven; the middle one carries the side apse)
+  const top = 29.5, PIERS = [-19.3, -6.5, 9.7, 25.2], BAYS = [-12.9, 1.6, 17.4], PW = 4.4, PD = 1.3;
   B.add(box(24, top, 56.5), M.lime, 0, top / 2, -0.2, 0, { edges: true });
   // crest of small pointed fleurons along a line (x0..x1 along the wall direction), used on the parapets and pier heads
   const crest = (cx, cz, alongZ, len, y, step) => { const n = Math.max(1, Math.round(len / step)); for (let k = 0; k < n; k++) { const t = -len / 2 + (k + 0.5) * len / n; B.add(new T.ConeGeometry(0.13, 0.55, 4), M.lime, alongZ ? cx : cx + t, y, alongZ ? cz + t : cz, Math.PI / 4); } };
@@ -375,15 +376,19 @@ export function buildNave(B, M) {
     // flat piers running straight to the ground; their heads rise a little above the parapet,
     // with a band of small corbels, a crest of fleurons and a carved finial (no square crenels)
     PIERS.forEach((bz) => {
-      B.add(box(0.7, top, 2.5), M.lime, wx + sd * 0.35, top / 2, bz, 0, { edges: true, lo: 0.15 });
-      B.add(box(0.9, 0.35, 2.7), M.shade, wx + sd * 0.42, 7.0, bz);
-      B.add(box(1.3, 2.6, 2.9), M.lime, wx + sd * 0.2, top + 1.0, bz, 0, { edges: true });         // pier head
-      [-1, 1].forEach((o) => dentils(wx + sd * 0.2, bz + o * 1.47, false, 1.3, top + 1.2, 0.12));
-      dentils(wx + sd * 0.87, bz, true, 2.9, top + 1.2, 0.12);
-      B.add(box(1.6, 0.3, 3.2), M.shade, wx + sd * 0.2, top + 2.45, bz);
-      crest(wx + sd * 0.95, bz, true, 3.0, top + 2.85, 0.6);
-      [-1, 1].forEach((o) => crest(wx + sd * 0.2, bz + o * 1.55, false, 1.5, top + 2.85, 0.6));
-      B.add(statueGeo(1.3), M.carve, wx + sd * 0.95, top + 2.6, bz, 0, { lo: 0.1 });                 // carved finial
+      B.add(box(PD, top, PW), M.lime, wx + sd * PD / 2, top / 2, bz, 0, { edges: true, lo: 0.15 });
+      B.add(box(PD + 0.3, 0.9, PW + 0.3), M.shade, wx + sd * (PD / 2 + 0.05), 0.45, bz);            // plinth
+      B.add(box(PD + 0.2, 0.35, PW + 0.2), M.shade, wx + sd * (PD / 2 + 0.05), 7.0, bz);
+      B.add(box(0.25, top - 9, 1.4), M.lime, wx + sd * (PD + 0.12), 7.2 + (top - 9) / 2, bz, 0, { lo: 0.1 });   // central pilaster strip
+      B.add(box(0.6, 1.0, 1.8), M.carve, wx + sd * (PD + 0.3), top - 2.6, bz);                       // its carved bracket
+      const hx = wx + sd * (PD / 2 - 0.1);
+      B.add(box(PD + 0.4, 2.0, PW + 0.2), M.lime, hx, top + 0.8, bz, 0, { edges: true });             // pier head, a little above the parapet
+      [-1, 1].forEach((o) => dentils(hx, bz + o * (PW / 2 + 0.14), false, PD + 0.4, top + 1.0, 0.12));
+      dentils(wx + sd * (PD + 0.15), bz, true, PW + 0.2, top + 1.0, 0.12);
+      B.add(box(PD + 0.7, 0.3, PW + 0.5), M.shade, hx, top + 1.95, bz);
+      crest(wx + sd * (PD + 0.25), bz, true, PW + 0.4, top + 2.35, 0.6);
+      [-1, 1].forEach((o) => crest(hx, bz + o * (PW / 2 + 0.2), false, PD + 0.6, top + 2.35, 0.6));
+      B.add(statueGeo(1.3), M.carve, wx + sd * (PD + 0.2), top + 2.1, bz, 0, { lo: 0.1 });           // carved finial
     });
     BAYS.forEach((wz) => {
       const p = (dx, y, g, m, d, o) => B.add(g, m, wx + sd * d, y, wz + dx, ry, o);
@@ -410,15 +415,17 @@ export function buildNave(B, M) {
     // cornice with a band of small corbels, the parapet and its crest of fleurons along the roof edge
     B.add(box(56.5, 0.5, 0.9), M.shade, wx + sd * 0.25, top - 0.4, -0.2, ry, { edges: true });
     B.add(box(56.5, 1.3, 0.45), M.lime, wx + sd * 0.4, top + 0.65, -0.2, ry);
-    [-14.4, 0, 14.4, -25.0, 25.0].forEach((cz, q) => { const len = q < 3 ? 11.4 : 4.2; dentils(wx + sd * 0.7, cz, true, len, top + 0.6, 0.14); crest(wx + sd * 0.45, cz, true, len, top + 1.55, 0.55); });
+    const segs = [[-28.4, PIERS[0]]]; for (let k = 0; k < PIERS.length - 1; k++) segs.push([PIERS[k], PIERS[k + 1]]);
+    segs.forEach(([a0, a1]) => { const z0 = a0 + (a0 > -28 ? PW / 2 : 0), z1 = a1 - PW / 2, len = z1 - z0; if (len > 0.5) { dentils(wx + sd * 0.7, (z0 + z1) / 2, true, len, top + 0.6, 0.14); crest(wx + sd * 0.45, (z0 + z1) / 2, true, len, top + 1.55, 0.55); } });
   });
   // a small half-round side apse in the middle bay of each side, under a ribbed green half-dome
   [-1, 1].forEach((sd) => {
-    const R = 4.6, H = 5.8, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI;
-    B.add(new T.CylinderGeometry(R, R, H, 16, 2, false, t0, Math.PI), M.lime, wx, H / 2, 0, 0, { edges: true });
-    B.add(new T.CylinderGeometry(R + 0.35, R + 0.35, 0.5, 16, 1, false, t0, Math.PI), M.shade, wx, H + 0.25, 0);
-    B.add(new T.SphereGeometry(R, 16, 6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, 0, Math.PI / 2), M.bronze, wx, H + 0.5, 0, 0, { lo: 0 });
-    for (let k = 1; k < 6; k++) { const th = t0 + k * Math.PI / 6; B.add(arch(0.9, 2.6, 0.1), M.dark, wx + Math.sin(th) * (R + 0.02), 3.0, Math.cos(th) * (R + 0.02), th); }
+    const R = 6.3, H = 9.4, wx = sd * 12, t0 = sd > 0 ? 0 : Math.PI;   // measured on the scan
+    const zc = 2.4;
+    B.add(new T.CylinderGeometry(R, R, H, 16, 2, false, t0, Math.PI), M.lime, wx, H / 2, zc, 0, { edges: true });
+    B.add(new T.CylinderGeometry(R + 0.35, R + 0.35, 0.5, 16, 1, false, t0, Math.PI), M.shade, wx, H + 0.25, zc);
+    B.add(new T.SphereGeometry(R, 16, 6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, 0, Math.PI / 2), M.bronze, wx, H + 0.5, zc, 0, { lo: 0, s: [1, 0.62, 1] });
+    for (let k = 1; k < 8; k++) { const th = t0 + k * Math.PI / 8; B.add(arch(0.9, 2.4, 0.1), M.dark, wx + Math.sin(th) * (R + 0.02), 5.6, zc + Math.cos(th) * (R + 0.02), th); B.add(cyl(0.1, 0.1, 2.2, 5), M.shade, wx + Math.sin(th + 0.1) * (R + 0.2), 6.7, zc + Math.cos(th + 0.1) * (R + 0.2)); }
   });
   // flat-roofed sacristy against the north side, towards the apse
   B.add(box(8.3, 7.5, 16.6), M.lime, -15.8, 3.75, -12.3, 0, { edges: true });
