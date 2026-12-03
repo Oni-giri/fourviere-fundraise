@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildScenery } from './scenery.js';
 import { makeStoneTextures, patchMaterial } from './stone-shading.js';
 import { TIERS, pickTier, gpuPenalty, lower, prefersReducedMotion } from './quality.js';
+import { buildPeople } from './people.js';
 import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildApse, buildChapel, crossGeo, spireProfile, stoneGroupGeo, TOWER } from './basilica-model.js';
 
 /*
@@ -37,7 +38,7 @@ export class Basilica {
   dispose() {
     cancelAnimationFrame(this.raf);
     if (this.io2) this.io2.disconnect();
-    clearTimeout(this.birdTimer);
+    clearTimeout(this.birdTimer); clearTimeout(this.confettiTimer);
     if (this.io) this.io.disconnect();
     if (this.onVis) document.removeEventListener('visibilitychange', this.onVis);
     if (this.ro) this.ro.disconnect();
@@ -113,6 +114,8 @@ export class Basilica {
     const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.1 });
     // --- scenery: sky, hilltop, esplanade, belvedere terrace, lamps, trees, contact shadow (src/scenery.js) ---
     const scen = buildScenery(scene, q); this.skyMat = scen.skyMat;
+    // a wedding on the steps and visitors around (src/people.js); confetti bursts on high / medium, never with reduced motion
+    this.confetti = buildPeople(scene, q).confetti;
 
     // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
     // procedural limestone textures (colour + joints; normal map on 'high'), generated once at start-up
@@ -289,6 +292,7 @@ export class Basilica {
       }
       cam.lookAt(this.look);
       if (this.birds && this.birds.on) { this.birdStep(now); moving = true; }
+      if (this.confetti && this.confetti.on) { this.confettiStep(now); moving = true; }
       r.render(scene, cam);
       // render on demand: keep going only while something moves, the selection FX animates, or an input arrived meanwhile
       if (moving || pulsing || this.fxGoal > 0 || this.fxOp > 0 || this.needs) { if (!this.raf) this.raf = requestAnimationFrame(tick); this.sampleFrame(ts); }
@@ -306,7 +310,7 @@ export class Basilica {
     if (this.entrancePending) {
       this.io2 = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { this.io2.disconnect(); this.io2 = null; this.startEntrance(); } }, { threshold: 0.35 });
       this.io2.observe(cv);
-    } else this.scheduleBirds(4000);
+    } else { this.scheduleBirds(4000); this.scheduleConfetti(7000); }
     this.onVis = wake; document.addEventListener('visibilitychange', wake);
     tick(performance.now());
     this.setState({ loading: false });
@@ -336,7 +340,7 @@ export class Basilica {
     const a = a0 + da * e, rr = Math.max(r0 + (r1 - r0) * e, 78), h = h0 + (h1 - h0) * e + (f.kind === 'sweep' ? 14 * Math.sin(Math.PI * e) : 0);
     this.cam.position.set(C.x + Math.sin(a) * rr, h, C.z + Math.cos(a) * rr);
     this.look.copy(f.l0).lerp(this.gTgt, e);
-    if (t >= 1) { this.fly = null; this.snapToGoal(); if (f.kind === 'entrance') this.scheduleBirds(5000); }
+    if (t >= 1) { this.fly = null; this.snapToGoal(); if (f.kind === 'entrance') { this.scheduleBirds(5000); this.scheduleConfetti(3000); } }
   }
   startEntrance() {
     if (!this.entrancePending) return;
@@ -349,11 +353,11 @@ export class Basilica {
     if (!was) return;
     this.entrancePending = false; if (this.io2) { this.io2.disconnect(); this.io2 = null; }
     if (this.fly && this.fly.kind === 'entrance') this.fly = null;
-    this.snapToGoal(); this.scheduleBirds(6000);
+    this.snapToGoal(); this.scheduleBirds(6000); this.scheduleConfetti(4000);
   }
   /*
    * Pigeons: one InstancedMesh of tiny low-poly birds whose wings flap in the vertex shader. They come in bursts
-   * (~14 s every 25–50 s): the render loop only runs for them during a burst, so idle frames still drop to zero.
+   * (~32 s, back after 5–13 s): the render loop only runs for them during a burst, so idle frames still drop to zero.
    */
   buildBirds(n) {
     const T = this.T;
@@ -381,20 +385,34 @@ export class Basilica {
     this.birds = { m, n, uT, on: false, d: new T.Object3D(), p: new T.Vector3() };
     this.cv.dataset.birds = 'off';
   }
+  scheduleConfetti(ms) {
+    const c = this.confetti; if (!c || this.disposed) return;
+    clearTimeout(this.confettiTimer);
+    this.confettiTimer = setTimeout(() => {
+      if (this.disposed || this.reduce || c.on) return;
+      if (!this.visible || this.entrancePending) { this.scheduleConfetti(8000); return; }
+      c.on = true; c.t0 = performance.now(); c.pts.visible = true; this.cv.dataset.confetti = 'on'; this.invalidate();
+    }, ms);
+  }
+  confettiStep(now) {
+    const c = this.confetti, t = (now - c.t0) / 1000, D = 6;
+    if (t > D || this.reduce) { c.on = false; c.pts.visible = false; this.cv.dataset.confetti = 'off'; if (!this.reduce) this.scheduleConfetti(18000 + Math.random() * 20000); return; }
+    c.uT.value = t; c.uOp.value = Math.min(1, t * 4) * (1 - Math.max(0, (t - D * 0.65) / (D * 0.35)));
+  }
   scheduleBirds(ms) {
     if (!this.birds || this.disposed) return;
     clearTimeout(this.birdTimer);
     this.birdTimer = setTimeout(() => {
       const b = this.birds; if (this.disposed || this.reduce || b.on) return;
       if (!this.visible || this.entrancePending || this.fly) { this.scheduleBirds(8000); return; }
-      b.on = true; b.t0 = performance.now(); b.dur = 14000; b.a0 = Math.random() * Math.PI * 2; b.dir = Math.random() < 0.5 ? 1 : -1;
+      b.on = true; b.t0 = performance.now(); b.dur = 32000; b.a0 = Math.random() * Math.PI * 2; b.dir = Math.random() < 0.5 ? 1 : -1;
       b.m.visible = true; this.cv.dataset.birds = 'on'; this.invalidate();
     }, ms);
   }
   stopBirds() { const b = this.birds; if (!b) return; clearTimeout(this.birdTimer); b.on = false; b.m.visible = false; this.cv.dataset.birds = 'off'; }
   birdStep(now) {
     const b = this.birds, t = (now - b.t0) / 1000, D = b.dur / 1000;
-    if (t > D || this.reduce) { this.stopBirds(); if (!this.reduce) this.scheduleBirds(25000 + Math.random() * 25000); return; }
+    if (t > D || this.reduce) { this.stopBirds(); if (!this.reduce) this.scheduleBirds(5000 + Math.random() * 8000); return; }
     b.uT.value = t;
     const C = this.ctr || (this.ctr = this.bbox.getCenter(new this.T.Vector3()));
     const far = (u) => { const a = 1 - Math.min(1, u / 4), z = Math.max(0, (u - (D - 4)) / 4); return 260 * (a * a * a + z * z * z); };
