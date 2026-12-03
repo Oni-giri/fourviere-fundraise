@@ -23,7 +23,7 @@ function coloured(geo, hex) {
 
 export function buildPeople(scene, q) {
   let seed = 31; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const parts = [], m = new T.Matrix4(), e = new T.Euler(), qt = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3(S, S, S);
+  const parts = [], arms = [], m = new T.Matrix4(), e = new T.Euler(), qt = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3(S, S, S);
   const put = (geo, hex, x, y, z, yaw, dx, dy, dz) => {             // a part of a figure, in the figure's local frame (metres, ×S)
     const g = coloured(geo, hex);
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -41,7 +41,17 @@ export function buildPeople(scene, q) {
     if (o.dress) put(new T.ConeGeometry(o.wide || 0.32, 0.95, 8), o.dressCol || top, x, y, z, yaw, 0, 0.475, 0);
     else { put(new T.CylinderGeometry(0.075, 0.07, 0.85, 5), low, x, y, z, yaw, -0.09, 0.425, 0); put(new T.CylinderGeometry(0.075, 0.07, 0.85, 5), low, x, y, z, yaw, 0.09, 0.425, 0); }
     put(new T.CylinderGeometry(0.17, 0.15, 0.6, 7), o.dress ? (o.dressCol || top) : top, x, y, z, yaw, 0, 1.15, 0);
-    [-1, 1].forEach((sd) => put(new T.CylinderGeometry(0.05, 0.05, 0.6, 4), o.dress ? (o.dressCol || top) : top, x, y, z, yaw, sd * 0.22, 1.12, o.armsFwd ? 0.12 : 0));
+    [-1, 1].forEach((sd) => {
+      if (!o.cheer) { put(new T.CylinderGeometry(0.05, 0.05, 0.6, 4), o.dress ? (o.dressCol || top) : top, x, y, z, yaw, sd * 0.22, 1.12, o.armsFwd ? 0.12 : 0); return; }
+      // a cheering arm: kept apart, it swings up around the shoulder in the vertex shader (Basilica drives uCheer during the confetti)
+      put(new T.CylinderGeometry(0.05, 0.05, 0.6, 4), o.dress ? (o.dressCol || top) : top, x, y, z, yaw, sd * 0.22, 1.12, 0);
+      const g = parts.pop(), n = g.attributes.position.count, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const px = x + (sd * 0.22 * c) * S, pz = z + (-sd * 0.22 * sn) * S, py = y + 1.42 * S, ph = rnd() * 6.28, amp = 2.2 + rnd() * 0.6;
+      const piv = new Float32Array(n * 3), ax = new Float32Array(n * 3), pa = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) { piv.set([px, py, pz], i * 3); ax.set([sn * sd, 0, c * sd], i * 3); pa.set([ph, amp], i * 2); }
+      g.setAttribute('aPivot', new T.BufferAttribute(piv, 3)); g.setAttribute('aAxis', new T.BufferAttribute(ax, 3)); g.setAttribute('aPA', new T.BufferAttribute(pa, 2));
+      arms.push(g);
+    });
     put(new T.SphereGeometry(0.12, 7, 5), skin, x, y, z, yaw, 0, 1.6, 0);
     put(new T.SphereGeometry(0.125, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), hair, x, y, z, yaw, 0, 1.62, -0.01);
     return { top, skin };
@@ -57,10 +67,10 @@ export function buildPeople(scene, q) {
   for (let k = 0; k < 16; k++) {
     const a = -1.25 + 2.5 * k / 15, r = 9.5 + rnd() * 2.2, x = Math.sin(a) * r * 1.15, z = 41.6 + Math.cos(a) * r * 0.45 + rnd() * 0.8;
     if (Math.abs(x) < 2.6 && z < 42.5) continue;
-    person(x, 0, z, Math.atan2(-x, cz - z) + (rnd() - 0.5) * 0.3, { dress: rnd() < 0.45, armsFwd: rnd() < 0.3 });
+    person(x, 0, z, Math.atan2(-x, cz - z) + (rnd() - 0.5) * 0.3, { dress: rnd() < 0.45, cheer: rnd() < 0.8 });
   }
   [[-5.5, 36.0], [-7.6, 37.4], [6.2, 36.6], [8.1, 38.2], [-9.4, 39.0], [5.0, 38.9]].forEach(([x, z]) =>
-    person(x, stepY(z), z, Math.atan2(-x * 0.6, cz - z) + Math.PI, { dress: rnd() < 0.5 }));
+    person(x, stepY(z), z, Math.atan2(-x * 0.6, cz - z) + Math.PI, { dress: rnd() < 0.5, cheer: true }));
   // the photographer, crouching a little lower on the esplanade, camera raised
   person(0.8, 0, 47.5, Math.PI, { top: 0x3A3A3A, low: 0x3A3A3A, armsFwd: true });
   put(new T.BoxGeometry(0.18, 0.12, 0.12), 0x111111, 0.8, 0, 47.5, Math.PI, 0, 1.45, 0.2);
@@ -75,6 +85,19 @@ export function buildPeople(scene, q) {
   const g = mergeGeometries(parts); parts.forEach((p) => p.dispose()); g.computeVertexNormals();
   const crowd = new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }));
   crowd.castShadow = true; crowd.receiveShadow = false; crowd.matrixAutoUpdate = false; scene.add(crowd);
+  // the cheering arms: rotated about the shoulder (Rodrigues) by an angle that pumps while uCheer is up
+  const uT = { value: 0 }, uCheer = { value: 0 };
+  if (arms.length) {
+    const ag = mergeGeometries(arms); arms.forEach((a) => a.dispose());
+    const am = new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+    am.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = uT; sh.uniforms.uCheer = uCheer;
+      sh.vertexShader = 'attribute vec3 aPivot; attribute vec3 aAxis; attribute vec2 aPA; uniform float uT; uniform float uCheer;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        'vec3 transformed = vec3(position); { float a = uCheer * aPA.y * (0.82 + 0.18 * sin(uT * 7.0 + aPA.x)); vec3 k = normalize(aAxis); vec3 v = transformed - aPivot; transformed = aPivot + v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }');
+    };
+    am.customProgramCacheKey = () => 'cheer';
+    const armMesh = new T.Mesh(ag, am); armMesh.frustumCulled = false; armMesh.matrixAutoUpdate = false; scene.add(armMesh);
+  }
   // --- confetti over the couple: one burst every now and then (animated in the shader, see Basilica.confettiStep) ---
   let confetti = null;
   if (q.birds > 0) {
@@ -94,5 +117,5 @@ export function buildPeople(scene, q) {
     const pts = new T.Points(pg, mat); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
     confetti = { pts, uT, uOp };
   }
-  return { crowd, confetti };
+  return { crowd, confetti, cheer: { uT, uCheer } };
 }

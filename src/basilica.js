@@ -115,7 +115,7 @@ export class Basilica {
     // --- scenery: sky, hilltop, esplanade, belvedere terrace, lamps, trees, contact shadow (src/scenery.js) ---
     const scen = buildScenery(scene, q); this.skyMat = scen.skyMat;
     // a wedding on the steps and visitors around (src/people.js); confetti bursts on high / medium, never with reduced motion
-    this.confetti = buildPeople(scene, q).confetti;
+    const ppl = buildPeople(scene, q); this.confetti = ppl.confetti; this.cheer = ppl.cheer;
 
     // --- the basilica itself: helper per part (see basilica-model.js), joined per part and material ---
     // procedural limestone textures (colour + joints; normal map on 'high'), generated once at start-up
@@ -396,7 +396,9 @@ export class Basilica {
   }
   confettiStep(now) {
     const c = this.confetti, t = (now - c.t0) / 1000, D = 6;
-    if (t > D || this.reduce) { c.on = false; c.pts.visible = false; this.cv.dataset.confetti = 'off'; if (!this.reduce) this.scheduleConfetti(18000 + Math.random() * 20000); return; }
+    if (t > D || this.reduce) { c.on = false; c.pts.visible = false; this.cv.dataset.confetti = 'off'; this.cheer.uCheer.value = 0; if (!this.reduce) this.scheduleConfetti(9000 + Math.random() * 9000); return; }
+    // the guests cheer with the confetti: arms up quickly, pumping, then down again
+    this.cheer.uT.value = t; this.cheer.uCheer.value = Math.min(1, t / 0.5) * (1 - Math.max(0, (t - (D - 1.2)) / 1.2));
     c.uT.value = t; c.uOp.value = Math.min(1, t * 4) * (1 - Math.max(0, (t - D * 0.65) / (D * 0.35)));
   }
   scheduleBirds(ms) {
