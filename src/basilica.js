@@ -105,6 +105,9 @@ export class Basilica {
     r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1));
     r.shadowMap.enabled = this.shadowSize > 0; r.shadowMap.type = q.soft ? T.PCFSoftShadowMap : T.PCFShadowMap;
     r.shadowMap.autoUpdate = false;                       // static building + fixed sun: render the shadow map once
+    // golden-hour light budget: warm key sun (29° high) vs a dimmer sky fill, so shaded faces read as volume
+    // (env: sky environment strength on stone, envM: on the metals)
+    const LT = { hemi: 0.9, sun: 3.6, fill: 0.3, env: 0.24, envM: 0.8, el: 0.5 };
     this.r = r;
     const scene = new T.Scene(); this.scene = scene;
     const cam = new T.PerspectiveCamera(35, 1, 1, 2000);
@@ -112,15 +115,19 @@ export class Basilica {
     scene.fog = new T.Fog(0xF4E9DC, 300, 900); this.fogRef = scene.fog;
     // light: golden hour by default (cool sky / warm ground bounce, a warm low sun from the front-right casting shadows,
     // a faint back fill).
-    this.light = { hemi: 1.4, sun: 3.6 };
-    const hemi = new T.HemisphereLight(0xD6DFEE, 0xEDE0CC, this.light.hemi); scene.add(hemi); this.hemi = hemi;
-    const sun = new T.DirectionalLight(0xFFDBAD, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
-    this.sunEl = 0.62;
+    // PBR tiers also get a sky environment (soft sky light from above, warm horizon, darker ground; the metals and
+    // slate reflect it), so their hemisphere light is lower; 'low' (Lambert only) keeps more hemisphere light instead
+    const env = tier !== 'low' && LT.env > 0;
+    this.light = { hemi: LT.hemi + (env ? 0 : 0.35), sun: LT.sun };
+    const hemi = new T.HemisphereLight(0xD3DCEA, 0xEBD7BC, this.light.hemi); scene.add(hemi); this.hemi = hemi;
+    const sun = new T.DirectionalLight(0xFFDAB0, this.light.sun); sun.position.set(48, 100, 72); scene.add(sun); scene.add(sun.target); this.sun = sun;
+    this.sunEl = LT.el;
+    if (env) scene.environment = skyEnvironment(T, r);
     sun.castShadow = this.shadowSize > 0;
     const sm = this.shadowSize || 512;
     sun.shadow.mapSize.set(sm, sm);
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = this.props.compact ? 0.09 : 0.05; sun.shadow.radius = 3;
-    const fill = new T.DirectionalLight(0xDCE6FF, 0.5); scene.add(fill); this.fill = fill;   // opposite the sun, see fitShadow()
+    const fill = new T.DirectionalLight(0xC8D8F5, LT.fill); scene.add(fill); this.fill = fill;   // opposite the sun, see fitShadow()
     // --- procedural basilica, proportions measured from a reference scan (1 unit ≈ 1 m) ---
     const edgeMat = new T.LineBasicMaterial({ color: 0x1A2F4A, transparent: true, opacity: 0.1 });
     // --- scenery: sky, hilltop, esplanade, belvedere terrace, lamps, trees, contact shadow (src/scenery.js) ---
@@ -141,6 +148,7 @@ export class Basilica {
     this.towersPos().forEach(([x, z], t) => { B.group = 'tower' + t; buildTower(B, MAT, x, z, this.apothem(t)); });
     this.solid = B.build(scene, edgeMat, q.mergeAll).filter((m) => m.isMesh);   // kept to aim the light ray clear of the building
     const bbox = B.bbox.clone();
+    if (env) scene.traverse((o) => { const m = o.material; if (m && m.isMeshStandardMaterial) m.envMapIntensity = m.metalness > 0 ? LT.envM : LT.env; });
     // tower crosses: their own material so they can turn gold when the spire is the chosen gift
     this.crossMats = [];
     const cg = crossGeo();
@@ -165,7 +173,7 @@ export class Basilica {
     // Each stone is a group of two blocks (see stoneGroupGeo); cells 1–2 of a face share one instanced mesh, the
     // corner cell (its upper block is a quoin wrapping the corner) another. Only the chosen tower shows its states.
     const a0 = this.apothem(0), stoneMat = patchMaterial(tier === 'low' ? new T.MeshLambertMaterial({ color: 0xF4EFE5 }) : new T.MeshStandardMaterial({ color: 0xF4EFE5, roughness: 0.9, metalness: 0 }), 'stone', tier, this.tex);
-    this.stoneMat = stoneMat;
+    this.stoneMat = stoneMat; if (env && stoneMat.isMeshStandardMaterial) stoneMat.envMapIntensity = LT.env;
     const stones = [new T.InstancedMesh(stoneGroupGeo(a0, false), stoneMat, 4 * 8 * 5 * 2), new T.InstancedMesh(stoneGroupGeo(a0, true), stoneMat, 4 * 8 * 5)];
     const d = new T.Object3D(); const meta = []; const cnt = [0, 0];
     this.towersPos().forEach(([x, z], t) => {
@@ -629,4 +637,23 @@ export class Basilica {
     this.crossMats.forEach((cm, t) => { const on = !!this.props.selSpire && t === tw; cm.color.set(on ? 0xFFE9A8 : 0x2A3644); cm.emissive.set(on ? 0xC9932A : 0x000000); });
     this.placeFx();
   }
+}
+
+// soft outdoor sky for image-based light, pre-filtered once with PMREM: blue zenith, warm bright horizon, darker
+// warm ground. Values are linear; no sun disc (the sun moves with the chosen tower, the environment does not)
+function skyEnvironment(T, r) {
+  const s = new T.Scene();
+  const m = new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'varying vec3 vD;',
+      'void main(){ float y = normalize(vD).y;',
+      '  vec3 zen = vec3(0.42, 0.53, 0.72), hor = vec3(1.05, 0.88, 0.70), gnd = vec3(0.32, 0.27, 0.22);',
+      '  vec3 c = y > 0.0 ? mix(hor, zen, pow(smoothstep(0.0, 0.85, y), 0.7)) : mix(hor * 0.7, gnd, smoothstep(0.0, 0.25, -y));',
+      '  gl_FragColor = vec4(c, 1.0); }'].join('\n'),
+  });
+  s.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), m));
+  const pm = new T.PMREMGenerator(r), rt = pm.fromScene(s, 0.02);
+  pm.dispose(); m.dispose(); return rt.texture;
 }

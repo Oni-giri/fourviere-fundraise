@@ -44,7 +44,8 @@ export function buildScenery(scene, q) {
       'void main(){ vec3 d = normalize(vD); float y = d.y;',
       '  vec3 c = mix(vec3(0.985, 0.915, 0.83), vec3(0.62, 0.75, 0.9), smoothstep(0.0, 0.5, y));',
       '  float sg = pow(max(dot(d, uSun), 0.0), 5.0) * (1.0 - smoothstep(0.0, 0.45, y)); c += vec3(0.22, 0.13, 0.03) * sg;',
-      '  c = mix(c, c * vec3(0.86, 0.89, 0.93), uDim); gl_FragColor = vec4(c, 1.0); }'].join('\n')
+      '  c = mix(c, c * vec3(0.86, 0.89, 0.93), uDim); gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0);',
+      '  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}'].join('\n')
   });
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMat));
   scene.background = null;
