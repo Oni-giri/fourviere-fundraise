@@ -10,14 +10,14 @@ import { PartBuilder, makeMaterials, buildTower, buildFacade, buildNave, buildAp
  * Procedural, low-poly model (no external assets). Proportions follow a reference scan.
  *
  *   const view = new Basilica(canvas, { compact, onState });
- *   view.update({ tower, sel, selRow, selSpire, focusKey, mine });
+ *   view.update({ tower, sel, selRow, selSpire, selTile, focusKey, mine });   selTile: 'row-col' of a roof tile ('7-52')
  *   view.zoomIn() / view.zoomOut() / view.toggleOverview() / view.recenter() / view.dispose()
  *
  * Stones are identified as row letter (A = top/cornice … E) + index 1–24 around the octagon.
  */
 export class Basilica {
   constructor(canvas, opts = {}) {
-    this.props = { tower: 0, sel: null, selRow: null, selSpire: false, focusKey: 0, mine: {}, compact: !!opts.compact };
+    this.props = { tower: 0, sel: null, selRow: null, selSpire: false, selTile: null, focusKey: 0, mine: {}, compact: !!opts.compact };
     this.state = { overview: false, loading: true };
     this.onState = opts.onState || null;
     this.init(canvas);
@@ -29,9 +29,11 @@ export class Basilica {
   zoomIn() { this.cancelEntrance(); this.zoom(0.8); }
   zoomOut() { this.cancelEntrance(); this.zoom(1.25); }
   toggleOverview() { this.cancelEntrance(); this.stopFly(); this.setState({ overview: !this.state.overview }); this.sync(); }
+  // portrait/landscape flip: re-aim at whatever is selected rather than dropping back to the tower view
+  reframe() { const P = this.props; if (this.state.overview) this.focus(); else if (P.sel || P.selRow || P.selSpire || P.selTile) this.focusSel(); else this.focus(); }
   recenter() {
     this.cancelEntrance(); this.stopFly();
-    const go = () => { const P = this.props; if (P.sel || P.selRow || P.selSpire) this.focusSel(); else this.focus(); };
+    const go = () => this.reframe();
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
     go(); this.invalidate();
   }
@@ -61,9 +63,9 @@ export class Basilica {
     const P = this.props, L = this.last || {};
     const mineKey = JSON.stringify(P.mine || {});
     const towerOrView = L.tower !== P.tower || L.overview !== this.state.overview;
-    const look = L.sel !== P.sel || L.selRow !== P.selRow || !!L.selSpire !== !!P.selSpire || L.mineKey !== mineKey || L.tower !== P.tower;
+    const look = L.sel !== P.sel || L.selRow !== P.selRow || !!L.selSpire !== !!P.selSpire || L.selTile !== P.selTile || L.mineKey !== mineKey || L.tower !== P.tower;
     const refocus = L.focusKey !== P.focusKey && !!P.focusKey;
-    this.last = { tower: P.tower, overview: this.state.overview, sel: P.sel, selRow: P.selRow, selSpire: !!P.selSpire, mineKey: mineKey, focusKey: P.focusKey };
+    this.last = { tower: P.tower, overview: this.state.overview, sel: P.sel, selRow: P.selRow, selSpire: !!P.selSpire, selTile: P.selTile, mineKey: mineKey, focusKey: P.focusKey };
     if ((towerOrView || refocus) && L.tower !== undefined) this.cancelEntrance();
     // switching towers: sweep around the building instead of cutting straight across it
     const sweep = L.tower !== undefined && L.tower !== P.tower && !this.state.overview && !L.overview && !this.reduce;
@@ -72,6 +74,15 @@ export class Basilica {
     if (look) this.paint();
     if (refocus) this.focusSel();
     this.invalidate();
+  }
+  // roof tiles of the nave (16 rows from eave to ridge × 80 along it on each slope); the slope used is the one on the side
+  // of the chosen tower (x < 0: south, x > 0: north). Returns the tile's centre, the slope's normal and its two edge vectors.
+  tileAt(id) {
+    const T = this.T, [r, c] = id.split('-').map(Number), sd = Math.sign(this.towersPos()[this.props.tower || 0][0]) || 1;
+    const HW = 12.3, RH = 7.2, Y = 30.1, L = 57.5, u = (r + 0.5) / 16, z = -L / 2 + (c + 0.5) * L / 80;
+    const p = new T.Vector3(sd * HW * (1 - u), Y + RH * u, z), n = new T.Vector3(sd * RH, HW, 0).normalize();
+    const up = new T.Vector3(-sd * HW, RH, 0).multiplyScalar(1 / 16), al = new T.Vector3(0, 0, L / 80);
+    return { p, n, up, al, sd };
   }
   towersPos() { return [[-11.66, 28.62], [11.86, 28.62], [11.97, -28.62], [-11.34, -28.62]]; }
   apothem(t) { return t < 2 ? 3.69 : 4.05; }
@@ -144,6 +155,9 @@ export class Basilica {
       const o = new T.Mesh(shellG, new T.MeshLambertMaterial({ color: 0xD4A72C, emissive: 0x6b4a00, transparent: true, opacity: 0.92 }));
       o.position.set(x, 0, z); o.visible = false; scene.add(o); return o;
     });
+    // the chosen roof tile: a gold plate laid on the slope, pulsing like the stones
+    this.tileMat = new T.MeshLambertMaterial({ color: 0xD4A72C, emissive: 0x6b4a00 });
+    this.tileMesh = new T.Mesh(new T.BufferGeometry(), this.tileMat); this.tileMesh.visible = false; scene.add(this.tileMesh);
     // sun shadows: one tight orthographic shadow camera around the building, rendered once (the building is static)
     this.bbox = bbox; this.sunAz = this.sunGoal = this.sunAzFor(this.props.tower || 0); this.fitShadow();
 
@@ -223,7 +237,7 @@ export class Basilica {
     this.focus(true);
     this.paint();
     // resize
-    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1)); r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.focus(); this.invalidate(); };
+    const fit = () => { const w = cv.clientWidth || 300, h = cv.clientHeight || 300; r.setPixelRatio(Math.min(this.dprCap, window.devicePixelRatio || 1)); r.setSize(w, h, false); const was = cam.aspect < 1; cam.aspect = w / h; cam.updateProjectionMatrix(); if ((cam.aspect < 1) !== was) this.reframe(); this.invalidate(); };
     this.fit = fit; this.ro = new ResizeObserver(fit); this.ro.observe(cv); fit();
     // pointer controls
     // touch: horizontal drag rotates, vertical swipes scroll the page (canvas uses touch-action: pan-y), two fingers zoom
@@ -264,7 +278,8 @@ export class Basilica {
       const calm = this.reduce, now = performance.now();
       const w = calm ? 0.5 + 0.12 * Math.sin(now / 900) : 0.5 + 0.5 * Math.sin(now / 260);   // gold pulse (calmer with reduced motion)
       pC.copy(pA).lerp(pB, w);
-      const pulsing = (this.selIdx && this.selIdx.length > 0) || !!this.props.selSpire;
+      const pulsing = (this.selIdx && this.selIdx.length > 0) || !!this.props.selSpire || !!this.props.selTile;
+      if (this.props.selTile) this.tileMat.color.copy(pC);
       if (this.selIdx && this.selIdx.length) { this.selIdx.forEach((i) => { const m = this.meta[i]; this.stones[m.m].setColorAt(m.j, pC); }); this.stones.forEach((s) => { s.instanceColor.needsUpdate = true; }); }
       if (this.props.selSpire) { const sp = this.spires[this.props.tower || 0]; if (sp) sp.material.color.copy(pC); }
       this.fxOp += (this.fxGoal - this.fxOp) * 0.06;
@@ -482,6 +497,7 @@ export class Basilica {
     const [x, z] = this.towersPos()[P.tower || 0];
     if (this.state.overview) { this.setState({ overview: false }); this.sync(); }
     if (P.selSpire) { this.gTgt = new T.Vector3(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); this.gDist = tall ? 95 : 75; this.gEl = 0.12; this.gAz = Math.atan2(x, z); return; }
+    if (P.selTile) { const t = this.tileAt(P.selTile); this.gTgt = t.p.clone(); this.gDist = tall ? 95 : 72; this.gEl = 0.62; let a = Math.atan2(t.sd, Math.sign(z) * 0.55); while (a - this.az > Math.PI) a -= Math.PI * 2; while (this.az - a > Math.PI) a += Math.PI * 2; this.gAz = a; return; }
     if (P.selRow) { const rr = 'ABCDE'.indexOf(P.selRow); this.gTgt = new T.Vector3(x, this.rowY(rr), z); this.gDist = tall ? 110 : 90; this.gEl = 0.1; this.gAz = Math.atan2(x, z); return; }
     if (P.sel) {
       const k = parseInt(P.sel.slice(1), 10) - 1, f = Math.floor(k / 3), rr = 'ABCDE'.indexOf(P.sel[0]);
@@ -511,6 +527,7 @@ export class Basilica {
     const [x, z] = this.towersPos()[tw];
     let base = null, dir = null, rBot = 0.35, rTop = 0.8, gB = 1.1, gT = 2.6, halo = 0, haloPos = null;
     if (P.selSpire) { base = new T.Vector3(x, TOWER.crossTop + 0.1, z); dir = new T.Vector3(0, 1, 0); rBot = 0.6; rTop = 1.1; gB = 1.8; gT = 3.6; halo = 7; haloPos = new T.Vector3(x, TOWER.crossBar, z); }
+    else if (P.selTile) { const t = this.tileAt(P.selTile); base = t.p.clone().addScaledVector(t.n, 0.3); dir = t.n.clone().multiplyScalar(0.35).add(new T.Vector3(0, 1, 0)).normalize(); halo = 3.2; haloPos = t.p.clone().addScaledVector(t.n, 0.8); }
     else if (P.selRow) {
       // same thin ray as a single stone, landing on the middle of the row's outward-facing side
       const az = Math.atan2(x, z); let f = Math.round(az / (Math.PI / 4)); f = ((f % 8) + 8) % 8;
@@ -535,13 +552,14 @@ export class Basilica {
     // aura + mist placement per kind of gift
     const au = this.auraMat.uniforms; const mists = [];
     if (P.selSpire) { au.uC.value.set(x, (TOWER.spireBot + TOWER.crossTop) / 2, z); au.uRmin.value = 0.8; au.uRmax.value = 3.2; au.uH.value = TOWER.crossTop - TOWER.spireBot + 3; au.uSize.value = 1; [0, 1, 2, 3].forEach((k) => mists.push([x, TOWER.spireBot + 1 + k * (TOWER.crossTop - TOWER.spireBot) / 3, z, k === 3 ? 9 : 7])); }
+    else if (P.selTile) { const t = this.tileAt(P.selTile); base = t.p.clone().addScaledVector(t.n, 0.3); dir = t.n.clone().multiplyScalar(0.35).add(new T.Vector3(0, 1, 0)).normalize(); halo = 3.2; haloPos = t.p.clone().addScaledVector(t.n, 0.8); }
     else if (P.selRow) { const apo = this.apothem(tw); au.uC.value.set(x, this.rowY('ABCDE'.indexOf(P.selRow)), z); au.uRmin.value = apo + 0.4; au.uRmax.value = apo + 2.2; au.uH.value = 4.5; au.uSize.value = 1.1; const ms = 8 / this.mist.length; for (let k = 0; k < 8; k += ms) { const a = k * Math.PI / 4; mists.push([x + Math.sin(a) * (apo + 0.8), this.rowY('ABCDE'.indexOf(P.selRow)), z + Math.cos(a) * (apo + 0.8), 7.5 * Math.sqrt(ms)]); } }
     else { au.uC.value.copy(base); au.uRmin.value = 0.2; au.uRmax.value = 2.6; au.uH.value = 5; au.uSize.value = 0.9; const nn = new T.Vector3(dir.x, 0, dir.z).normalize(); mists.push([base.x + nn.x * 1.2, base.y, base.z + nn.z * 1.2, 9]); mists.push([base.x + nn.x * 0.6, base.y + 1.8, base.z + nn.z * 0.6, 6]); }
     this.aura.visible = true;
     this.mist.forEach((m, i) => { const q = mists[i]; m.visible = !!q; if (q) { m.position.set(q[0], q[1], q[2]); m.userData.s = q[3]; } });
     this.halo.visible = halo > 0; if (haloPos) { this.halo.position.copy(haloPos); this.haloSize = halo; }
     this.spot.position.copy(base).addScaledVector(dir, P.selSpire ? 0.5 : 6);
-    if (this.fxKey !== JSON.stringify([P.sel, P.selRow, !!P.selSpire, tw])) { this.fxOp = 0; this.fxKey = JSON.stringify([P.sel, P.selRow, !!P.selSpire, tw]); }
+    if (this.fxKey !== JSON.stringify([P.sel, P.selRow, !!P.selSpire, P.selTile, tw])) { this.fxOp = 0; this.fxKey = JSON.stringify([P.sel, P.selRow, !!P.selSpire, P.selTile, tw]); }
     this.fxGoal = 1;
   }
   // sparkle / aura particles: fewer on lower tiers, calmer (fewer) with prefers-reduced-motion
@@ -601,6 +619,13 @@ export class Basilica {
     });
     this.stones.forEach((s) => { s.instanceColor.needsUpdate = true; });
     this.spires.forEach((o, t) => { o.visible = !!this.props.selSpire && t === tw; });
+    this.tileMesh.visible = !!this.props.selTile;
+    if (this.props.selTile) {
+      const t = this.tileAt(this.props.selTile), o = t.p.clone().addScaledVector(t.n, 0.06), hu = t.up.clone().multiplyScalar(0.46), ha = t.al.clone().multiplyScalar(0.46);
+      const q = [o.clone().sub(hu).sub(ha), o.clone().sub(hu).add(ha), o.clone().add(hu).add(ha), o.clone().add(hu).sub(ha)];
+      const g = new T.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]); g.computeVertexNormals();
+      this.tileMesh.geometry.dispose(); this.tileMesh.geometry = g; this.tileMat.side = T.DoubleSide;
+    }
     this.crossMats.forEach((cm, t) => { const on = !!this.props.selSpire && t === tw; cm.color.set(on ? 0xFFE9A8 : 0x2A3644); cm.emissive.set(on ? 0xC9932A : 0x000000); });
     this.placeFx();
   }

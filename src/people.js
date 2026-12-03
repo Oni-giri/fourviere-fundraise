@@ -37,7 +37,7 @@ export function buildPeople(scene, q) {
   // a person: legs/skirt, torso, arms, head with hair
   const person = (x, y, z, yaw, o) => {
     o = o || {};
-    const top = o.top || pick(CLOTH), low = o.low || pick(CLOTH), skin = pick(SKIN), hair = o.hair || pick(HAIR);
+    const top = o.top || pick(CLOTH), low = o.low || pick(CLOTH), skin = o.skin || pick(SKIN), hair = o.hair || pick(HAIR);
     if (o.dress) put(new T.ConeGeometry(o.wide || 0.32, 0.95, 8), o.dressCol || top, x, y, z, yaw, 0, 0.475, 0);
     else { put(new T.CylinderGeometry(0.075, 0.07, 0.85, 5), low, x, y, z, yaw, -0.09, 0.425, 0); put(new T.CylinderGeometry(0.075, 0.07, 0.85, 5), low, x, y, z, yaw, 0.09, 0.425, 0); }
     put(new T.CylinderGeometry(0.17, 0.15, 0.6, 7), o.dress ? (o.dressCol || top) : top, x, y, z, yaw, 0, 1.15, 0);
@@ -58,7 +58,7 @@ export function buildPeople(scene, q) {
   };
   // --- the wedding ---
   const cz = Z0 + 0.15;                                             // the couple on the top step, facing the esplanade (+z)
-  person(-0.42, FL, cz, 0, { dress: true, dressCol: 0xFBF8F2, wide: 0.55, hair: 0x6B4A30, armsFwd: true });   // the bride
+  person(-0.42, FL, cz, 0, { dress: true, dressCol: 0xFBF8F2, wide: 0.55, skin: 0xF2D6C4, hair: 0xE0BE72, armsFwd: true });   // the bride
   put(new T.ConeGeometry(0.2, 0.9, 7), 0xFFFFFF, -0.42, FL, cz, 0, 0, 1.3, -0.12);                            // her veil
   put(new T.SphereGeometry(0.11, 6, 4), 0xE9A9B5, -0.42, FL, cz, 0, 0, 1.0, 0.25);                            // bouquet
   person(0.42, FL, cz, 0, { top: 0x23283A, low: 0x23283A, hair: 0x2B2420 });                                  // the groom
